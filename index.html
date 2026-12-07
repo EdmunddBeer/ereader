@@ -153,10 +153,10 @@ h2{font-size:1rem;margin:20px 0 4px}
   <div id="fbar"></div>
   <div id="grid"></div>
   <div id="empty" class="mut" style="display:none"></div>
-  <div id="libfoot"><button id="bExp">Export data</button><button id="bImp">Import data</button>
-    <span class="mut" style="font-size:.8rem">Exports progress + stats (not the book files) · build 2026-12-07 h.</span></div>
+  <div id="libfoot"><button id="bBak" title="Books, covers, progress, notes, stats and settings in one .zip">Full backup</button><button id="bExp" title="Progress, notes, stats and settings only (small .json, no book files)">Progress only</button><button id="bImp" title="Restore from a full backup (.zip) or a progress file (.json)">Restore</button>
+    <span class="mut" style="font-size:.8rem">Full backup includes the book files · build 2026-12-07 i.</span></div>
   <input type="file" id="file" accept=".epub,.pdf,application/epub+zip,application/pdf" multiple hidden>
-  <input type="file" id="impFile" accept=".json,application/json" hidden>
+  <input type="file" id="impFile" accept=".zip,.json,application/zip,application/x-zip-compressed,application/json" hidden>
   <input type="file" id="convFile" accept=".pdf,application/pdf" multiple hidden>
 </section>
 
@@ -1464,38 +1464,121 @@ function bump(dir) {
   saveS();
 }
 
-/* ---------- export / import data ---------- */
-$('#bExp').onclick = async () => {
-  const books = (await DB.all('books')).map(b => ({ title: b.title, author: b.author, pct: b.pct, cfi: b.cfi, frac: b.frac, last: b.last, folder: b.folder || '', marks: b.marks, hl: b.hl }));
-  const data = JSON.stringify({ v: 1, settings: S, folders: FOLDERS, books, stats: await DB.all('stats') });
-  const url = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
-  const a = document.createElement('a'); a.href = url; a.download = 'reader-data-' + today() + '.json'; document.body.appendChild(a); a.click(); a.remove();
+/* ---------- backup / export / restore ----------
+   Full backup  = one .zip: reader-backup.json (everything) + books/<id>.<epub|pdf> + covers/<id>.jpg
+   Progress only = small .json (v1): positions, marks, notes, folders, stats, settings -- no book files
+   Restore takes either. Books already in the library only get their progress/notes updated; missing ones are added from the zip. */
+const fmtMB = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB';
+function saveBlob(blob, name) {
+  // iPhone/iPad home-screen apps can't download files: use the share sheet ("Save to Files") there
+  const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const file = new File([blob], name, { type: blob.type || 'application/octet-stream' });
+  if (ios && navigator.canShare && navigator.canShare({ files: [file] })) return navigator.share({ files: [file], title: name }).catch(e => { if (e.name !== 'AbortError') showErr('Could not save: ' + e.message); });
+  const url = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+/* building a big zip takes a while, and phones only allow saving/sharing straight after a tap: so finish first, then offer a Save button */
+function offerSave(blob, name, info) {
+  const m = $('#mv'); m.innerHTML = ''; m.classList.add('on');
+  const box = document.createElement('div'); box.className = 'mvbox';
+  const h = document.createElement('b'); h.textContent = 'Backup ready';
+  const p = document.createElement('div'); p.className = 'mut'; p.textContent = info + ' · ' + fmtMB(blob.size);
+  const tip = document.createElement('small'); tip.className = 'mut'; tip.textContent = 'Keep it somewhere safe, e.g. your Downloads folder, Files, or Google Drive. Restore it with the Restore button.';
+  const sv = document.createElement('button'); sv.className = 'pri'; sv.textContent = 'Save backup';
+  const close = () => m.classList.remove('on');
+  sv.onclick = async () => { await saveBlob(blob, name); close(); };
+  const c = document.createElement('button'); c.textContent = 'Close'; c.onclick = close;
+  box.append(h, p, tip, sv, c); m.appendChild(box); m.onclick = e => { if (e.target === m) close(); };
+}
+$('#bBak').onclick = async () => {
+  try {
+    await libsReady; if (!window.JSZip) throw new Error('JSZip not loaded');
+    const books = await DB.all('books'), zip = new JSZip(), meta = [];
+    if (!books.length) { toast('No books to back up'); return; }
+    for (let i = 0; i < books.length; i++) {
+      const b = books[i]; busy('Packing books… ' + (i + 1) + '/' + books.length);
+      const f = await DB.get('files', b.id), m = Object.assign({}, b); delete m.cover;
+      // EPUB/PDF/JPEG are already compressed: store them as-is (much faster, same size)
+      if (f && f.blob) { m.file = 'books/' + b.id + '.' + b.format; zip.file(m.file, f.blob, { compression: 'STORE' }); }
+      if (b.cover) { m.coverFile = 'covers/' + b.id + '.jpg'; zip.file(m.coverFile, b.cover, { compression: 'STORE' }); }
+      meta.push(m);
+    }
+    zip.file('reader-backup.json', JSON.stringify({ v: 2, app: 'reader', made: Date.now(), settings: S, folders: FOLDERS, books: meta, stats: await DB.all('stats') }));
+    const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/zip', compression: 'DEFLATE' }, md => busy('Building backup… ' + Math.round(md.percent) + '%'));
+    unbusy();
+    offerSave(blob, 'reader-backup-' + today() + '.zip', books.length + ' book' + (books.length === 1 ? '' : 's'));
+  } catch (err) { console.error(err); showErr('Backup failed: ' + ((err && err.message) || err) + (err && err.name === 'RangeError' ? ' (library too large for one backup on this device)' : '')); }
 };
+$('#bExp').onclick = async () => {
+  const books = (await DB.all('books')).map(b => ({ id: b.id, title: b.title, author: b.author, pct: b.pct, cfi: b.cfi, frac: b.frac, last: b.last, folder: b.folder || '', marks: b.marks, hl: b.hl }));
+  const data = JSON.stringify({ v: 1, settings: S, folders: FOLDERS, books, stats: await DB.all('stats') });
+  saveBlob(new Blob([data], { type: 'application/json' }), 'reader-progress-' + today() + '.json');
+};
+/* restore helpers: everything from a file is validated, never trusted */
+const rArr = x => Array.isArray(x) ? x.filter(i => i && typeof i === 'object' && !Array.isArray(i)) : [];
+const rNum = (v, a, b) => typeof v === 'number' && isFinite(v) ? clamp(v, a, b) : undefined;
+const rStr = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
+const rNums = v => Array.isArray(v) ? v.map(x => typeof x === 'number' && isFinite(x) ? Math.max(0, x) : 0).slice(0, 200000) : undefined;
+function applyProgress(b, ib) {
+  const pct = rNum(ib.pct, 0, 1), frac = rNum(ib.frac, 0, 1), last = rNum(ib.last, 0, 8.64e15);
+  if (pct !== undefined) b.pct = pct; if (frac !== undefined) b.frac = frac; if (last !== undefined) b.last = last;
+  if (typeof ib.cfi === 'string' && ib.cfi.length < 2000) b.cfi = ib.cfi;
+  if (typeof ib.folder === 'string' && ib.folder.length < 100) b.folder = ib.folder ? addFolder(ib.folder) : '';
+  if (Array.isArray(ib.marks)) b.marks = rArr(ib.marks);
+  if (Array.isArray(ib.hl)) b.hl = rArr(ib.hl);
+}
+async function restoreData(d, zip) {
+  if (!d || typeof d !== 'object' || Array.isArray(d)) throw new Error('not a Reader backup');
+  // stats: keep the larger figure per day, so restoring an older backup never wipes newer reading
+  for (const r of rArr(d.stats)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date) || rNum(r.words, 0, 1e9) === undefined || rNum(r.secs, 0, 1e9) === undefined) continue;
+    const old = await DB.get('stats', r.date);
+    await DB.put('stats', { date: r.date, words: Math.max(r.words, old ? old.words : 0), secs: Math.max(r.secs, old ? old.secs : 0) });
+  }
+  (Array.isArray(d.folders) ? d.folders : []).filter(x => typeof x === 'string' && x.length < 100).forEach(addFolder);
+  const have = await DB.all('books'); let added = 0, updated = 0, missing = 0;
+  const list = rArr(d.books);
+  for (let i = 0; i < list.length; i++) {
+    const ib = list[i];
+    const b = (typeof ib.id === 'string' && have.find(x => x.id === ib.id)) || have.find(x => x.title === ib.title);
+    if (b) { applyProgress(b, ib); await DB.put('books', b); updated++; continue; }
+    const fz = zip && typeof ib.file === 'string' && /^books\/[\w-]+\.(epub|pdf)$/.test(ib.file) && zip.file(ib.file);
+    if (!fz) { missing++; continue; }
+    busy('Restoring books… ' + (i + 1) + '/' + list.length);
+    const format = ib.file.endsWith('.pdf') ? 'pdf' : 'epub';
+    const id = typeof ib.id === 'string' && /^[\w-]{8,64}$/.test(ib.id) ? ib.id : crypto.randomUUID();
+    const m = { id, format, title: rStr(ib.title, 300).trim() || 'Untitled', author: rStr(ib.author, 300), added: rNum(ib.added, 0, 8.64e15) || Date.now(), words: rNum(ib.words, 0, 1e9) || 0, pct: 0, last: 0, folder: '' };
+    applyProgress(m, ib);
+    if (format === 'epub') { m.chapterWords = rNums(ib.chapterWords) || []; if (typeof ib.locations === 'string' && ib.locations.length < 2e7) m.locations = ib.locations; }
+    else { m.pageWords = rNums(ib.pageWords) || []; m.pages = rNum(ib.pages, 0, 1e6) || m.pageWords.length; }
+    const cz = typeof ib.coverFile === 'string' && /^covers\/[\w-]+\.jpg$/.test(ib.coverFile) && zip.file(ib.coverFile);
+    if (cz) m.cover = new Blob([await cz.async('arraybuffer')], { type: 'image/jpeg' });
+    await DB.put('files', { id, blob: new Blob([await fz.async('arraybuffer')], { type: format === 'pdf' ? 'application/pdf' : 'application/epub+zip' }) });
+    await DB.put('books', m); have.push(m); added++;
+  }
+  Object.assign(S, cleanS(d.settings)); saveS(); applyTheme(); applyDim();
+  return { added, updated, missing };
+}
 $('#bImp').onclick = () => $('#impFile').click();
 $('#impFile').onchange = async e => {
-  const f = e.target.files[0]; if (!f) return;
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   try {
-    const d = JSON.parse(await f.text());
-    if (!d || typeof d !== 'object' || Array.isArray(d)) throw new Error('not a Reader export');
-    const arr = x => Array.isArray(x) ? x.filter(i => i && typeof i === 'object') : [];
-    const num = (v, a, b) => typeof v === 'number' && isFinite(v) ? clamp(v, a, b) : undefined;
-    for (const r of arr(d.stats)) if (/^\d{4}-\d{2}-\d{2}$/.test(r.date) && num(r.words, 0, 1e9) !== undefined && num(r.secs, 0, 1e9) !== undefined) await DB.put('stats', { date: r.date, words: r.words, secs: r.secs });
-    const have = await DB.all('books');
-    for (const ib of arr(d.books)) {
-      const b = have.find(x => x.title === ib.title); if (!b) continue;
-      const pct = num(ib.pct, 0, 1), frac = num(ib.frac, 0, 1), last = num(ib.last, 0, 8.64e15);
-      if (pct !== undefined) b.pct = pct; if (frac !== undefined) b.frac = frac; if (last !== undefined) b.last = last;
-      if (typeof ib.cfi === 'string' && ib.cfi.length < 2000) b.cfi = ib.cfi;
-      if (typeof ib.folder === 'string' && ib.folder.length < 100) b.folder = addFolder(ib.folder);
-      if (Array.isArray(ib.marks)) b.marks = arr(ib.marks);
-      if (Array.isArray(ib.hl)) b.hl = arr(ib.hl);
-      await DB.put('books', b);
-    }
-    (Array.isArray(d.folders) ? d.folders : []).filter(x => typeof x === 'string' && x.length < 100).forEach(addFolder);
-    Object.assign(S, cleanS(d.settings)); saveS(); applyTheme(); renderLib(); toast('Data imported');
-  } catch (err) { showErr('Data import failed: ' + err.message); }
-  e.target.value = '';
+    let d, zip = null;
+    const head = new Uint8Array(await f.slice(0, 2).arrayBuffer());
+    if (head[0] === 0x50 && head[1] === 0x4b) {   // "PK": a zip, i.e. a full backup
+      await libsReady; if (!window.JSZip) throw new Error('JSZip not loaded');
+      busy('Opening backup…');
+      zip = await JSZip.loadAsync(f);
+      const j = zip.file('reader-backup.json'); if (!j) throw new Error('this zip is not a Reader backup');
+      d = JSON.parse(await j.async('string'));
+    } else d = JSON.parse(await f.text());
+    const r = await restoreData(d, zip);
+    unbusy(); renderLib();
+    showMsg('Restore finished: ' + r.added + ' book' + (r.added === 1 ? '' : 's') + ' added, ' + r.updated + ' updated' + (r.missing ? ', ' + r.missing + ' not in this file (add those books again, then restore once more)' : '') + '.');
+  } catch (err) { console.error(err); showErr('Restore failed: ' + ((err && err.message) || err)); }
 };
+function showMsg(t) { const m = $('#mv'); m.innerHTML = ''; m.classList.add('on'); const box = document.createElement('div'); box.className = 'mvbox'; const p = document.createElement('div'); p.textContent = t; const c = document.createElement('button'); c.className = 'pri'; c.textContent = 'OK'; c.onclick = () => m.classList.remove('on'); box.append(p, c); m.appendChild(box); }
 
 /* ---------- wiring ---------- */
 $('#bAdd').onclick = () => $('#file').click();
