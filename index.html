@@ -73,6 +73,10 @@ h2{font-size:1rem;margin:20px 0 4px}
   .bar{gap:6px;padding:6px 8px}
   .bar button{padding:8px 10px}
   .lbl{display:none}
+  /* reader bar: slimmer buttons so the title and progress line get the room */
+  #rtop{gap:4px;padding:6px 6px}
+  #rtop button{min-width:40px;padding:8px 6px}
+  #rtitle{font-size:.95rem}
   #lbar{flex-wrap:wrap;row-gap:8px}
   #lbar h1{order:1}#lbar .sp{order:2}#bTheme{order:3}#bStats{order:4}
   #lbar .brk{display:block;order:5;flex-basis:100%;height:0}
@@ -154,7 +158,7 @@ h2{font-size:1rem;margin:20px 0 4px}
   <div id="grid"></div>
   <div id="empty" class="mut" style="display:none"></div>
   <div id="libfoot"><button id="bBak" title="Books, covers, progress, notes, stats and settings in one .zip">Full backup</button><button id="bExp" title="Progress, notes, stats and settings only (small .json, no book files)">Progress only</button><button id="bImp" title="Restore from a full backup (.zip) or a progress file (.json)">Restore</button>
-    <span class="mut" style="font-size:.8rem">Full backup includes the book files · build 2026-12-07 i.</span></div>
+    <span class="mut" style="font-size:.8rem">Full backup includes the book files · build 2026-12-07 j.</span></div>
   <input type="file" id="file" accept=".epub,.pdf,application/epub+zip,application/pdf" multiple hidden>
   <input type="file" id="impFile" accept=".zip,.json,application/zip,application/x-zip-compressed,application/json" hidden>
   <input type="file" id="convFile" accept=".pdf,application/pdf" multiple hidden>
@@ -171,7 +175,7 @@ h2{font-size:1rem;margin:20px 0 4px}
   <header class="bar" id="rtop">
     <button id="rBack" aria-label="Back to library">&larr;</button>
     <button id="rToc" aria-label="Contents">&#9776;<span class="lbl"> Contents</span></button>
-    <div class="rinfo"><span id="rtitle"></span><span id="eta"></span></div>
+    <div class="rinfo"><span id="rtitle"></span><span id="eta"><span id="etaMain"></span><span id="etaWpm" class="lbl"></span></span></div>
     <button id="rMark" aria-label="Add bookmark" title="Bookmark this spot">&#128278;</button>
     <button id="rTheme" title="Theme" aria-label="Theme">&#9680;</button>
   </header>
@@ -1160,7 +1164,9 @@ function updateUI() {
   const th = $('#thumb'), sb = $('#sb');
   if (!dragging) th.style.top = (cur.pct * (sb.clientHeight - th.offsetHeight)) + 'px';
   const rem = cur.meta.words * (1 - cur.pct), w = etaWpm();
-  $('#eta').textContent = Math.round(cur.pct * 100) + '% · ' + (cur.pct >= 0.98 ? 'finished' : fmtDur(rem / w) + ' left @ ' + Math.round(w) + ' wpm');
+  const done = cur.pct >= 0.98;
+  $('#etaMain').textContent = Math.round(cur.pct * 100) + '% · ' + (done ? 'finished' : fmtDur(rem / w) + ' left');
+  $('#etaWpm').textContent = done ? '' : ' @ ' + Math.round(w) + ' wpm';   // hidden on phones: the speed is in the bottom bar
 }
 function setWpm(v) { S.wpm = clamp(Math.round(v / 5) * 5, 60, 600); setWpmUI(); updateUI(); saveS(); }
 function setWpmUI() { $('#wpmr').value = S.wpm; $('#wpmv').textContent = S.wpm + ' wpm'; }
