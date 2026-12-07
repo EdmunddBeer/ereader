@@ -160,7 +160,7 @@ h2{font-size:1rem;margin:20px 0 4px}
   <div id="grid"></div>
   <div id="empty" class="mut" style="display:none"></div>
   <div id="libfoot"><button id="bBak" title="Books, covers, progress, notes, stats and settings in one .zip">Full backup</button><button id="bExp" title="Progress, notes, stats and settings only (small .json, no book files)">Progress only</button><button id="bImp" title="Restore from a full backup (.zip) or a progress file (.json)">Restore</button>
-    <span class="mut" style="font-size:.8rem">Full backup includes the book files · build 2026-12-07 k.</span></div>
+    <span class="mut" style="font-size:.8rem">Full backup includes the book files · build 2026-12-07 m.</span></div>
   <input type="file" id="file" accept=".epub,.pdf,application/epub+zip,application/pdf" multiple hidden>
   <input type="file" id="impFile" accept=".zip,.json,application/zip,application/x-zip-compressed,application/json" hidden>
   <input type="file" id="convFile" accept=".pdf,application/pdf" multiple hidden>
@@ -214,6 +214,7 @@ h2{font-size:1rem;margin:20px 0 4px}
   <label class="srow"><span>Margins</span><input id="mgR" type="range" min="0" max="15" step="1"><b id="mgV"></b></label>
   <label class="srow"><span>Brightness</span><input id="brR" type="range" min="30" max="100" step="5"><b id="brV"></b></label>
   <div class="srow"><span>Start delay</span><button data-cd="0">Off</button><button data-cd="3">3 s</button><button data-cd="5">5 s</button></div>
+  <div class="srow"><span>Auto-scroll</span><button data-as="classic">Classic</button><button data-as="steady">Steady</button><button data-as="smooth">Smooth</button></div>
   <div class="mut" id="txtNote" style="font-size:.8rem"></div>
   <button id="txtX">Close</button>
 </div>
@@ -257,6 +258,7 @@ const S_RANGE = { wpm: [20, 1500], fontPct: [50, 300], zoom: [0.3, 5], lh: [1, 3
 function cleanS(o) {
   const r = {}; if (!o || typeof o !== 'object' || Array.isArray(o)) return r;
   if (o.theme === 'dark' || o.theme === 'light' || o.theme === 'auto') r.theme = o.theme;
+  if (o.asMode === 'classic' || o.asMode === 'steady' || o.asMode === 'smooth') r.asMode = o.asMode;
   for (const k in S_RANGE) { const v = o[k]; if (typeof v === 'number' && isFinite(v)) r[k] = clamp(v, S_RANGE[k][0], S_RANGE[k][1]); }
   if ('fontIdx' in r) r.fontIdx = Math.min(Math.round(r.fontIdx), FONTS.length - 1);
   return r;
@@ -1258,9 +1260,35 @@ function pxPerWord() {
 function toggleAuto(force) {
   auto.on = force === undefined ? !auto.on : force;
   $('#play').innerHTML = auto.on ? '&#10074;&#10074;' : '&#9654;';
-  if (auto.on) { auto.last = performance.now(); auto.t0 = auto.last + (S.cd || 0) * 1000; auto.pos = null; auto.set = 0; auto.ppwT = 0; requestAnimationFrame(stepAuto); }
+  if (auto.on) { auto.last = performance.now(); auto.t0 = auto.last + (S.cd || 0) * 1000; auto.pos = null; auto.set = 0; auto.ppwT = 0; auto.acc = 0; auto.nudgeT = 0; auto.fr = 0; auto.frameMs = 0; requestAnimationFrame(stepAuto); }
   else $('#cd').classList.remove('on');
   if (cur) updateUI();
+}
+/* Three ways to move the page each frame (Aa > Auto-scroll). Chosen in settings so each can be tried on the device.
+   classic: keep a fractional position, write it to scrollTop every frame (whole pixels, so 1px/2px steps)
+   steady:  the same whole number of pixels every frame (or 1 px every N frames), so every step looks identical
+   smooth:  collect the distance and send one browser smooth scroll every 200 ms */
+function autoMove(sc, raw, ramp) {
+  const speed = S.wpm / 60 * pxPerWord() * ramp;   // pixels per second
+  const mode = S.asMode || 'classic';
+  if (mode === 'steady') {
+    auto.frameMs = auto.frameMs ? auto.frameMs * 0.9 + raw * 100 : raw * 1000;   // running average of the real frame time
+    const ppf = speed * auto.frameMs / 1000;   // pixels per frame
+    auto.fr = (auto.fr || 0) + 1;
+    if (ppf >= 1) sc.scrollTop += Math.max(1, Math.round(ppf));
+    else if (auto.fr >= Math.round(1 / Math.max(ppf, 0.001))) { sc.scrollTop += 1; auto.fr = 0; }
+    return;
+  }
+  if (mode === 'smooth') {
+    auto.acc = (auto.acc || 0) + speed * raw;
+    if (performance.now() - (auto.nudgeT || 0) >= 200 && auto.acc > 0) { sc.scrollBy({ top: auto.acc, behavior: 'smooth' }); auto.acc = 0; auto.nudgeT = performance.now(); }
+    return;
+  }
+  // classic
+  if (auto.pos === null || Math.abs(sc.scrollTop - auto.set) > 3) auto.pos = sc.scrollTop;   // user scrolled: resync
+  auto.pos += speed * raw;
+  sc.scrollTop = auto.pos; auto.set = sc.scrollTop;
+  if (auto.set < auto.pos - 1.5) auto.pos = auto.set;   // clamped at the end of loaded content
 }
 function stepAuto(t) {
   if (!auto.on || !cur || !cur.scroller) return;
@@ -1269,12 +1297,9 @@ function stepAuto(t) {
     auto.last = t; requestAnimationFrame(stepAuto); return;
   }
   $('#cd').classList.remove('on');
-  const sc = cur.scroller, dt = Math.min((t - auto.last) / 1000, 0.1) * Math.min(1, (t - auto.t0) / 2000); auto.last = t;   // 2 s ramp-up to full speed
-  // keep our own fractional position: scrollTop is quantised to device pixels, so adding small deltas to it loses them
-  if (auto.pos === null || Math.abs(sc.scrollTop - auto.set) > 3) auto.pos = sc.scrollTop;   // user scrolled: resync
-  auto.pos += S.wpm / 60 * pxPerWord() * dt;
-  sc.scrollTop = auto.pos; auto.set = sc.scrollTop;
-  if (auto.set < auto.pos - 1.5) auto.pos = auto.set;   // clamped at the end of loaded content
+  const sc = cur.scroller, raw = Math.min((t - auto.last) / 1000, 0.1), ramp = Math.min(1, (t - auto.t0) / 2000);   // 2 s ramp-up to full speed
+  auto.last = t;
+  autoMove(sc, raw, ramp);
   if (cur.pct >= 0.995) { toggleAuto(false); return; }
   requestAnimationFrame(stepAuto);
 }
@@ -1329,12 +1354,14 @@ function syncTxt() {
   $('#brR').value = S.br; $('#brV').textContent = S.br + '%';
   document.querySelectorAll('#txt [data-f]').forEach(b => b.classList.toggle('pri', +b.dataset.f === (S.fontIdx || 0)));
   document.querySelectorAll('#txt [data-cd]').forEach(b => b.classList.toggle('pri', +b.dataset.cd === S.cd));
+  document.querySelectorAll('#txt [data-as]').forEach(b => b.classList.toggle('pri', b.dataset.as === (S.asMode || 'classic')));
   $('#txtNote').textContent = cur && cur.meta.format === 'pdf' ? 'Font, line spacing and margins apply to EPUBs only (PDFs keep their page layout). Convert the PDF to EPUB to use them.' : '';
 }
 $('#fontB').onclick = () => { syncTxt(); $('#sel').classList.remove('on'); $('#txt').classList.toggle('on'); };
 $('#txtX').onclick = () => $('#txt').classList.remove('on');
 document.querySelectorAll('#txt [data-f]').forEach(b => b.onclick = () => { S.fontIdx = +b.dataset.f; applyFont(); saveS(); syncTxt(); });
 document.querySelectorAll('#txt [data-cd]').forEach(b => b.onclick = () => { S.cd = +b.dataset.cd; saveS(); syncTxt(); });
+document.querySelectorAll('#txt [data-as]').forEach(b => b.onclick = () => { S.asMode = b.dataset.as; saveS(); syncTxt(); toast('Auto-scroll: ' + b.textContent); });
 $('#lhR').oninput = e => { S.lh = +e.target.value; applyLayout(); syncTxt(); saveS(); };
 $('#mgR').oninput = e => { S.mg = +e.target.value; applyLayout(); syncTxt(); saveS(); };
 $('#brR').oninput = e => { S.br = +e.target.value; applyDim(); syncTxt(); saveS(); };
