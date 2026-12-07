@@ -64,8 +64,20 @@ h2{font-size:1rem;margin:20px 0 4px}
 /* reader */
 #rtop{gap:6px;position:absolute;top:0;left:0;right:0;z-index:7;transition:transform .2s}
 #rtop.hide{transform:translateY(-110%)}
-#rtitle{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:40vw}
-#eta{color:var(--mut);font-size:.85rem;white-space:nowrap}
+.rinfo{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}
+#rtitle{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#eta{color:var(--mut);font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brk{display:none}
+/* phones: library bar on two rows, short button labels */
+@media (max-width:600px){
+  .bar{gap:6px;padding:6px 8px}
+  .bar button{padding:8px 10px}
+  .lbl{display:none}
+  #lbar{flex-wrap:wrap;row-gap:8px}
+  #lbar h1{order:1}#lbar .sp{order:2}#bTheme{order:3}#bStats{order:4}
+  #lbar .brk{display:block;order:5;flex-basis:100%;height:0}
+  #lsearch{order:6;max-width:none}#bConv{order:7}#bAdd{order:8}
+}
 #view{position:absolute;top:0;left:0;right:28px;bottom:0;overflow:hidden}
 .epub-container,.pdfscroll{scrollbar-width:none}
 .epub-container::-webkit-scrollbar,.pdfscroll::-webkit-scrollbar{display:none}
@@ -73,10 +85,17 @@ h2{font-size:1rem;margin:20px 0 4px}
 .pg{position:relative;margin:0 auto 8px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.3)}
 .pg canvas{display:block}
 [data-theme=dark] .pg canvas{filter:invert(.9) hue-rotate(180deg)}
-#sb{position:absolute;right:0;top:52px;bottom:0;width:28px;touch-action:none;z-index:5;transition:opacity .2s}
-#sb.hide{opacity:0;pointer-events:none}
-#sb::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:3px;margin-left:-1.5px;background:var(--line);border-radius:2px}
-#thumb{position:absolute;right:3px;width:22px;height:22px;border-radius:50%;background:var(--acc);box-shadow:0 1px 4px rgba(0,0,0,.4)}
+/* scroller: 40px-wide touch zone, track and pill-shaped handle hug the right edge */
+#sb{position:absolute;right:0;top:52px;bottom:0;width:40px;touch-action:none;z-index:5;transition:opacity .2s;cursor:grab}
+#sb.hide{opacity:.3}
+#sb.drag{opacity:1;cursor:grabbing}
+#sb::before{content:"";position:absolute;right:13px;top:0;bottom:0;width:3px;background:var(--line);border-radius:2px}
+#thumb{position:absolute;right:2px;width:25px;height:48px;border-radius:13px;background:var(--acc);box-shadow:0 1px 4px rgba(0,0,0,.4);
+  background-image:linear-gradient(var(--onacc),var(--onacc)),linear-gradient(var(--onacc),var(--onacc)),linear-gradient(var(--onacc),var(--onacc));
+  background-size:11px 2px;background-repeat:no-repeat;background-position:center 18px,center 23px,center 28px}
+#sb.drag #thumb{transform:scale(1.08)}
+#sbTip{position:absolute;right:46px;transform:translateY(-50%);background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:.9rem;font-weight:600;white-space:nowrap;display:none;box-shadow:0 2px 8px rgba(0,0,0,.35);pointer-events:none}
+#sb.drag #sbTip{display:block}
 #ctl{position:absolute;left:0;right:28px;bottom:0;z-index:6;background:var(--bg);border-top:1px solid var(--line);padding:8px 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;transition:transform .2s}
 #ctl.hide{transform:translateY(110%)}
 #wpmr{flex:1;min-width:120px;accent-color:var(--acc);height:44px}
@@ -126,16 +145,16 @@ h2{font-size:1rem;margin:20px 0 4px}
 
 <!-- LIBRARY -->
 <section id="lib" class="screen on">
-  <header class="bar"><h1>Library</h1><input id="lsearch" type="search" placeholder="Search library" aria-label="Search library"><span class="sp"></span>
+  <header class="bar" id="lbar"><h1>Library</h1><input id="lsearch" type="search" placeholder="Search library" aria-label="Search library"><span class="sp"></span>
     <button id="bTheme" title="Theme" aria-label="Theme">&#9680;</button>
-    <button id="bStats">Stats</button>
+    <button id="bStats">Stats</button><span class="brk"></span>
     <button id="bConv" title="Convert a PDF to EPUB and add it to the library">PDF &rarr; EPUB</button>
-    <button id="bAdd" class="pri">+ Add books</button></header>
+    <button id="bAdd" class="pri" aria-label="Add books">+ Add<span class="lbl"> books</span></button></header>
   <div id="fbar"></div>
   <div id="grid"></div>
   <div id="empty" class="mut" style="display:none"></div>
   <div id="libfoot"><button id="bExp">Export data</button><button id="bImp">Import data</button>
-    <span class="mut" style="font-size:.8rem">Exports progress + stats (not the book files) · build 2026-12-07 g.</span></div>
+    <span class="mut" style="font-size:.8rem">Exports progress + stats (not the book files) · build 2026-12-07 h.</span></div>
   <input type="file" id="file" accept=".epub,.pdf,application/epub+zip,application/pdf" multiple hidden>
   <input type="file" id="impFile" accept=".json,application/json" hidden>
   <input type="file" id="convFile" accept=".pdf,application/pdf" multiple hidden>
@@ -151,14 +170,13 @@ h2{font-size:1rem;margin:20px 0 4px}
 <section id="reader" class="screen">
   <header class="bar" id="rtop">
     <button id="rBack" aria-label="Back to library">&larr;</button>
-    <button id="rToc">Contents</button>
-    <span id="rtitle"></span><span class="sp"></span>
-    <span id="eta"></span>
+    <button id="rToc" aria-label="Contents">&#9776;<span class="lbl"> Contents</span></button>
+    <div class="rinfo"><span id="rtitle"></span><span id="eta"></span></div>
     <button id="rMark" aria-label="Add bookmark" title="Bookmark this spot">&#128278;</button>
     <button id="rTheme" title="Theme" aria-label="Theme">&#9680;</button>
   </header>
   <div id="view"></div>
-  <div id="sb"><div id="thumb"></div></div>
+  <div id="sb"><div id="thumb"></div><div id="sbTip"></div></div>
   <div id="ctl">
     <button id="play" class="pri" aria-label="Auto-scroll">&#9654;</button>
     <button id="wMinus" aria-label="Slower">&minus;</button>
@@ -1148,20 +1166,42 @@ function setWpm(v) { S.wpm = clamp(Math.round(v / 5) * 5, 60, 600); setWpmUI(); 
 function setWpmUI() { $('#wpmr').value = S.wpm; $('#wpmv').textContent = S.wpm + ' wpm'; }
 function toggleUI() { const h = $('#ctl').classList.toggle('hide'); $('#sb').classList.toggle('hide', h); $('#rtop').classList.toggle('hide', h); }
 
-/* scrollbar drag */
+/* scrollbar drag: grab the handle and slide it (no jump), or tap the track to jump there.
+   The book follows while you drag; a bubble shows where you are. */
 const sb = $('#sb');
+let grab = 0, liveAt = 0, liveBusy = false;
+const pdfPageAt = () => { let i = 0; while (i < cur.offs.length - 1 && cur.offs[i + 1] <= cur.scroller.scrollTop + 5) i++; return i; };
+function epubLive(p) {   // throttled: at most one display() in flight, ~4 per second
+  const now = performance.now();
+  if (liveBusy || now - liveAt < 250 || !cur.book.locations.length()) return;
+  liveAt = now; liveBusy = true;
+  Promise.resolve(cur.rend.display(cur.book.locations.cfiFromPercentage(p))).catch(() => {}).then(() => { liveBusy = false; });
+}
 function mv(e) {
   const r = sb.getBoundingClientRect(), th = $('#thumb'), H = r.height - th.offsetHeight;
-  seekP = clamp((e.clientY - r.top - th.offsetHeight / 2) / H, 0, 1);
+  seekP = clamp((e.clientY - r.top - grab) / H, 0, 1);
   th.style.top = (seekP * H) + 'px';
-  if (cur.meta.format === 'pdf') pdfSeek(seekP);
+  const tip = $('#sbTip'); tip.style.top = (seekP * H + th.offsetHeight / 2) + 'px';
+  let label = Math.round(seekP * 100) + '%';
+  if (cur.meta.format === 'pdf') { pdfSeek(seekP); label = 'Page ' + (pdfPageAt() + 1) + ' · ' + label; }
+  else epubLive(seekP);
+  tip.textContent = label;
 }
-sb.addEventListener('pointerdown', e => { if (!cur) return; dragging = true; sb.setPointerCapture(e.pointerId); mv(e); });
+sb.addEventListener('pointerdown', e => {
+  if (!cur || !cur.ready) return;
+  e.preventDefault();
+  const th = $('#thumb'), tr = th.getBoundingClientRect();
+  grab = e.clientY >= tr.top - 10 && e.clientY <= tr.bottom + 10 ? clamp(e.clientY - tr.top, 0, th.offsetHeight) : th.offsetHeight / 2;
+  dragging = true; sb.classList.add('drag'); sb.setPointerCapture(e.pointerId); mv(e);
+});
 sb.addEventListener('pointermove', e => { if (dragging) mv(e); });
 const endDrag = () => {
-  if (!dragging) return; dragging = false;
-  if (cur.meta.format === 'epub' && cur.book.locations.length()) cur.rend.display(cur.book.locations.cfiFromPercentage(seekP));
-  cur.lw = undefined; updateUI();
+  if (!dragging) return; dragging = false; sb.classList.remove('drag');
+  if (cur.meta.format === 'epub' && cur.book.locations.length()) {
+    const go = () => liveBusy ? setTimeout(go, 50) : cur && cur.rend.display(cur.book.locations.cfiFromPercentage(seekP));
+    go();
+  }
+  cur.lw = undefined; lastAct = Date.now(); updateUI();
 };
 sb.addEventListener('pointerup', endDrag); sb.addEventListener('pointercancel', endDrag);
 
@@ -1211,7 +1251,7 @@ function stepAuto(t) {
 
 /* ---------- stats ticking ---------- */
 function tick() {
-  if (!cur || document.hidden) return;
+  if (!cur || document.hidden || dragging) return;   // a scroller drag is not reading
   const w = cur.pct * cur.meta.words;
   if (cur.lw === undefined) cur.lw = w;
   const active = auto.on || Date.now() - lastAct < 60000;
