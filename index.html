@@ -160,7 +160,7 @@ h2{font-size:1rem;margin:20px 0 4px}
   <div id="grid"></div>
   <div id="empty" class="mut" style="display:none"></div>
   <div id="libfoot"><button id="bBak" title="Books, covers, progress, notes, stats and settings in one .zip">Full backup</button><button id="bExp" title="Progress, notes, stats and settings only (small .json, no book files)">Progress only</button><button id="bImp" title="Restore from a full backup (.zip) or a progress file (.json)">Restore</button>
-    <span class="mut" style="font-size:.8rem">Full backup includes the book files · build 2026-12-07 k.</span></div>
+    <span class="mut" style="font-size:.8rem">Full backup includes the book files · build 2026-12-07 l.</span></div>
   <input type="file" id="file" accept=".epub,.pdf,application/epub+zip,application/pdf" multiple hidden>
   <input type="file" id="impFile" accept=".zip,.json,application/zip,application/x-zip-compressed,application/json" hidden>
   <input type="file" id="convFile" accept=".pdf,application/pdf" multiple hidden>
@@ -1270,11 +1270,12 @@ function stepAuto(t) {
   }
   $('#cd').classList.remove('on');
   const sc = cur.scroller, dt = Math.min((t - auto.last) / 1000, 0.1) * Math.min(1, (t - auto.t0) / 2000); auto.last = t;   // 2 s ramp-up to full speed
-  // keep our own fractional position: scrollTop is quantised to device pixels, so adding small deltas to it loses them
-  if (auto.pos === null || Math.abs(sc.scrollTop - auto.set) > 3) auto.pos = sc.scrollTop;   // user scrolled: resync
-  auto.pos += S.wpm / 60 * pxPerWord() * dt;
-  sc.scrollTop = auto.pos; auto.set = sc.scrollTop;
-  if (auto.set < auto.pos - 1.5) auto.pos = auto.set;   // clamped at the end of loaded content
+  // Setting scrollTop to a whole-pixel value every frame makes the page jump 1px, 2px, 1px... (a fine shake at 200 wpm).
+  // Instead hand the browser each small fractional step as a smooth scroll and let it animate the movement itself.
+  if (Math.abs(sc.scrollTop - auto.set) > 150) auto.set = sc.scrollTop;   // user scrolled or the book jumped: start again from here
+  // a new smooth scroll cancels the last one, so collect the distance and send one every 200 ms
+  auto.acc = (auto.acc || 0) + S.wpm / 60 * pxPerWord() * dt;
+  if (t - (auto.nudgeT || 0) >= 200 && auto.acc > 0) { auto.set += auto.acc; sc.scrollBy({ top: auto.acc, behavior: 'smooth' }); auto.acc = 0; auto.nudgeT = t; }
   if (cur.pct >= 0.995) { toggleAuto(false); return; }
   requestAnimationFrame(stepAuto);
 }
