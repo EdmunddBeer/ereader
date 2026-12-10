@@ -1157,7 +1157,23 @@ function buildToc(list) {
     b.onclick = () => { $('#toc').classList.remove('on'); if (cur.meta.format === 'pdf') scrollToPage(it.page); else {
       // go to the start of the chapter: drop the #anchor unless several entries share this file
       const base = (it.href || '').split('#')[0], shared = it.idx >= 0 && tocItems.filter(t => t.idx === it.idx).length > 1;
-      cur.rend.display(shared ? it.href : base);
+      const book = cur;
+      Promise.resolve(cur.rend.display(shared ? it.href : base)).catch(() => {}).then(() => {
+        // epub.js can land short when earlier chapters load above and shift the layout, so
+        // line the chapter's start up with the top of the view, re-checking until it settles
+        if (shared || it.idx < 0) return;
+        let n = 0;
+        const fix = () => {
+          if (cur !== book) return;
+          try {
+            const sc = cur.scroller, v = cur.rend.manager.views._views.find(x => x.section.index === it.idx);
+            if (v) { const d = v.element.getBoundingClientRect().top - sc.getBoundingClientRect().top; if (Math.abs(d) > 2) sc.scrollTop += d; }
+            else if (n === 1) cur.rend.display(base);   // the jump didn't take (raced with another relocate): retry once
+          } catch (e) {}
+          if (++n < 7) setTimeout(fix, 300);
+        };
+        fix();
+      });
     } };
     tocBtns.push(b); box.appendChild(b);
   });
