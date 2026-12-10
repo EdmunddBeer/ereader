@@ -103,6 +103,8 @@ h2{font-size:1rem;margin:20px 0 4px}
 #sb.drag #thumb{transform:scale(1.08)}
 #sbTip{position:absolute;right:46px;transform:translateY(-50%);background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:.9rem;font-weight:600;white-space:nowrap;display:none;box-shadow:0 2px 8px rgba(0,0,0,.35);pointer-events:none}
 #sb.drag #sbTip{display:block}
+#backSpot{position:absolute;left:12px;bottom:84px;z-index:7;background:var(--acc);color:var(--onacc);border:0;border-radius:22px;padding:10px 16px;font-weight:600;box-shadow:0 2px 10px rgba(0,0,0,.45)}
+#backSpot[hidden]{display:none}
 #ctl{position:absolute;left:0;right:28px;bottom:0;z-index:6;background:var(--bg);border-top:1px solid var(--line);padding:8px 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;transition:transform .2s}
 #ctl.hide{transform:translateY(110%)}
 #wpmr{flex:1;min-width:120px;accent-color:var(--acc);height:44px}
@@ -184,6 +186,7 @@ h2{font-size:1rem;margin:20px 0 4px}
     <button id="rTheme" title="Theme" aria-label="Theme">&#9680;</button>
   </header>
   <div id="view"></div>
+  <button id="backSpot" hidden>&#8617; Back to where you were</button>
   <div id="sb"><div id="thumb"></div><div id="sbTip"></div></div>
   <div id="ctl">
     <button id="play" class="pri" aria-label="Auto-scroll">&#9654;</button>
@@ -1380,8 +1383,32 @@ function stepAuto(t) {
 }
 
 /* ---------- stats ticking ---------- */
+/* "Back to where you were": remembers the last place you really read (45 s+ without jumping away).
+   Jump somewhere else (contents, scroller, search, a misclick) and a button offers the way back. */
+const DWELL = 45, SETTLE = 60, JUMP = 0.015;
+const spotNow = () => ({ pct: cur.pct, cfi: cur.meta.cfi, frac: cur.meta.frac });
+function dwell(active) {
+  if (!cur.cand) { cur.cand = { last: cur.pct, secs: 0, pos: spotNow() }; if (!cur.home) cur.home = spotNow(); return; }
+  const c = cur.cand;
+  if (Math.abs(cur.pct - c.last) > JUMP) {               // jumped away from where we were reading
+    if (c.secs >= DWELL) cur.home = c.pos;                // that was a real reading spot: remember it
+    cur.cand = { last: cur.pct, secs: 0, pos: spotNow() };
+  } else {
+    c.last = cur.pct; c.pos = spotNow(); if (active) c.secs += 2;
+  }
+  const away = cur.home && Math.abs(cur.pct - cur.home.pct) > JUMP && cur.cand.secs < SETTLE;
+  $('#backSpot').hidden = !away;
+}
+function goHome() {
+  const h = cur.home; if (!h) return;
+  if (cur.meta.format === 'pdf') { if (h.frac != null) cur.scroller.scrollTop = h.frac * cur.scroller.scrollHeight; }
+  else if (h.cfi) cur.rend.display(h.cfi);
+  cur.cand = null; cur.lw = undefined; lastAct = Date.now(); $('#backSpot').hidden = true;
+}
+$('#backSpot').onclick = goHome;
 function tick() {
   if (!cur || document.hidden || dragging) return;   // a scroller drag is not reading
+  dwell(auto.on || Date.now() - lastAct < 60000);
   const w = cur.pct * cur.meta.words;
   if (cur.lw === undefined) cur.lw = w;
   const active = auto.on || Date.now() - lastAct < 60000;
@@ -1406,7 +1433,7 @@ async function closeBook() {
   try { cur.book && cur.book.destroy(); } catch (e) {}
   try { cur.io && cur.io.disconnect(); cur.pdf && cur.pdf.destroy(); } catch (e) {}
   try { wakeLock && wakeLock.release(); } catch (e) {}
-  cur = null; $('#view').innerHTML = ''; $('#toc').classList.remove('on'); $('#sel').classList.remove('on'); $('#txt').classList.remove('on'); $('#meas').textContent = '';
+  cur = null; $('#backSpot').hidden = true; $('#view').innerHTML = ''; $('#toc').classList.remove('on'); $('#sel').classList.remove('on'); $('#txt').classList.remove('on'); $('#meas').textContent = '';
   show('lib'); renderLib();
 }
 async function acquireWake() { try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {} }
