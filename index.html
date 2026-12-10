@@ -94,6 +94,8 @@ h2{font-size:1rem;margin:20px 0 4px}
 #sb{position:absolute;right:0;top:52px;bottom:0;width:40px;touch-action:none;z-index:5;transition:opacity .2s;cursor:grab}
 #sb.hide{opacity:.3}
 #sb.drag{opacity:1;cursor:grabbing}
+#sb.arm{opacity:1}
+#sb.arm #thumb{transform:scale(1.08);opacity:.7}
 #sb::before{content:"";position:absolute;right:13px;top:0;bottom:0;width:3px;background:var(--line);border-radius:2px}
 #thumb{position:absolute;right:2px;width:25px;height:48px;border-radius:13px;background:var(--acc);box-shadow:0 1px 4px rgba(0,0,0,.4);
   background-image:linear-gradient(var(--onacc),var(--onacc)),linear-gradient(var(--onacc),var(--onacc)),linear-gradient(var(--onacc),var(--onacc));
@@ -1152,7 +1154,11 @@ function buildToc(list) {
     if (cur.meta.format !== 'pdf') { const sec = cur.book && cur.book.spine.get((it.href || '').split('#')[0]); it.idx = sec ? sec.index : -1; }
     const b = document.createElement('button'); b.textContent = it.label || '(untitled)'; b.style.paddingLeft = (14 + it.depth * 18) + 'px';
     if (cur.meta.format === 'pdf' && it.page == null) b.disabled = true;
-    b.onclick = () => { $('#toc').classList.remove('on'); if (cur.meta.format === 'pdf') scrollToPage(it.page); else cur.rend.display(it.href); };
+    b.onclick = () => { $('#toc').classList.remove('on'); if (cur.meta.format === 'pdf') scrollToPage(it.page); else {
+      // go to the start of the chapter: drop the #anchor unless several entries share this file
+      const base = (it.href || '').split('#')[0], shared = it.idx >= 0 && tocItems.filter(t => t.idx === it.idx).length > 1;
+      cur.rend.display(shared ? it.href : base);
+    } };
     tocBtns.push(b); box.appendChild(b);
   });
   markToc();
@@ -1222,12 +1228,30 @@ function mv(e) {
 sb.addEventListener('pointerdown', e => {
   if (!cur || !cur.ready) return;
   e.preventDefault();
-  const th = $('#thumb'), tr = th.getBoundingClientRect();
-  grab = e.clientY >= tr.top - 10 && e.clientY <= tr.bottom + 10 ? clamp(e.clientY - tr.top, 0, th.offsetHeight) : th.offsetHeight / 2;
-  dragging = true; sb.classList.add('drag'); sb.setPointerCapture(e.pointerId); mv(e);
+  // must hold for 1 s before the scroller activates, so accidental touches do nothing
+  cancelHold();
+  const id = e.pointerId; holdStart = { x: e.clientX, y: e.clientY }; lastEv = e;
+  sb.classList.add('arm');
+  holdTimer = setTimeout(() => {
+    holdTimer = 0; sb.classList.remove('arm');
+    if (!cur || !cur.ready) return;
+    const th = $('#thumb'), tr = th.getBoundingClientRect(), y = lastEv.clientY;
+    grab = y >= tr.top - 10 && y <= tr.bottom + 10 ? clamp(y - tr.top, 0, th.offsetHeight) : th.offsetHeight / 2;
+    dragging = true; sb.classList.add('drag');
+    try { sb.setPointerCapture(id); } catch (x) {}
+    try { navigator.vibrate && navigator.vibrate(25); } catch (x) {}
+    mv(lastEv);
+  }, 1000);
 });
-sb.addEventListener('pointermove', e => { if (dragging) mv(e); });
+let holdTimer = 0, holdStart = null, lastEv = null;
+function cancelHold() { if (holdTimer) { clearTimeout(holdTimer); holdTimer = 0; } sb.classList.remove('arm'); }
+sb.addEventListener('pointermove', e => {
+  lastEv = e;
+  if (dragging) mv(e);
+  else if (holdTimer && holdStart && Math.hypot(e.clientX - holdStart.x, e.clientY - holdStart.y) > 12) cancelHold();   // moved before the hold finished: ignore
+});
 const endDrag = () => {
+  cancelHold();
   if (!dragging) return; dragging = false; sb.classList.remove('drag');
   if (cur.meta.format === 'epub' && cur.book.locations.length()) {
     const go = () => liveBusy ? setTimeout(go, 50) : cur && cur.rend.display(cur.book.locations.cfiFromPercentage(seekP));
