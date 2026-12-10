@@ -1,4 +1,4 @@
-const V = 'reader-v7';
+const V = 'reader-v8';
 const CDN = [
   'lib/jszip.min.js',
   'lib/epub.min.js',
