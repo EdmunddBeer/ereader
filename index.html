@@ -83,10 +83,11 @@ h2{font-size:1rem;margin:20px 0 4px}
   #lbar .brk{display:block;order:5;flex-basis:100%;height:0}
   #lsearch{order:6;max-width:none}#bConv{order:7}#bAdd{order:8}
 }
-#view{position:absolute;top:0;left:0;right:28px;bottom:0;overflow:hidden}
+#view{position:absolute;top:0;left:0;right:28px;bottom:0;overflow:hidden;touch-action:pan-y}
+#view.paged{top:46px;bottom:56px;touch-action:none}
 .epub-container,.pdfscroll{scrollbar-width:none}
 .epub-container::-webkit-scrollbar,.pdfscroll::-webkit-scrollbar{display:none}
-.pdfscroll{position:absolute;inset:0;overflow:auto;padding:60px 8px 8px}
+.pdfscroll{position:absolute;inset:0;overflow:auto;padding:60px 8px 8px;touch-action:pan-x pan-y}
 .pg{position:relative;margin:0 auto 8px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.3)}
 .pg canvas{display:block}
 [data-theme=dark] .pg canvas{filter:invert(.9) hue-rotate(180deg)}
@@ -214,6 +215,8 @@ h2{font-size:1rem;margin:20px 0 4px}
 </section>
 <div id="dim"></div><div id="cd" aria-hidden="true"></div>
 <div id="txt" class="sheet" role="dialog" aria-label="Text and display settings">
+  <div class="srow" id="flowRow"><span>Layout</span><button data-flow="scroll">Scroll</button><button data-flow="page">Pages</button></div>
+  <label class="srow"><span id="fsL">Text size</span><input id="fsR" type="range" min="60" max="240" step="5"><b id="fsV"></b></label>
   <div class="srow"><span>Font</span><button data-f="0">Book</button><button data-f="1">Serif</button><button data-f="2">Sans</button></div>
   <label class="srow"><span>Line spacing</span><input id="lhR" type="range" min="1.2" max="2.4" step="0.1"><b id="lhV"></b></label>
   <label class="srow"><span>Margins</span><input id="mgR" type="range" min="0" max="15" step="1"><b id="mgV"></b></label>
@@ -262,6 +265,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const S_RANGE = { wpm: [20, 1500], fontPct: [50, 300], zoom: [0.3, 5], lh: [1, 3], mg: [0, 30], br: [20, 100], cd: [0, 30], fontIdx: [0, 20] };
 function cleanS(o) {
   const r = {}; if (!o || typeof o !== 'object' || Array.isArray(o)) return r;
+  if (o.flow === 'scroll' || o.flow === 'page') r.flow = o.flow;
   if (o.theme === 'dark' || o.theme === 'light' || o.theme === 'auto') r.theme = o.theme;
   if (o.asMode === 'classic' || o.asMode === 'steady' || o.asMode === 'smooth') r.asMode = o.asMode;
   for (const k in S_RANGE) { const v = o[k]; if (typeof v === 'number' && isFinite(v)) r[k] = clamp(v, S_RANGE[k][0], S_RANGE[k][1]); }
@@ -302,7 +306,7 @@ const DB = (() => {
   };
 })();
 
-let S = { theme: 'dark', wpm: 200, fontPct: 100, zoom: 1, lh: 1.6, mg: 5, br: 100, cd: 3 };
+let S = { flow: 'scroll', theme: 'dark', wpm: 200, fontPct: 100, zoom: 1, lh: 1.6, mg: 5, br: 100, cd: 3 };
 let SAMPLE = null;   // Claude "explain in context" (only exists inside the claude.ai artifact)
 try { window.claude && claude.use && claude.use('sample').then(s => { SAMPLE = s; }).catch(() => {}); } catch (e) {}
 const saveS = () => DB.put('kv', S, 'settings').catch(() => {});
@@ -1013,13 +1017,14 @@ async function openBook(id) {
   try {
     await libsReady;
     const meta = await DB.get('books', id), file = await DB.get('files', id);
-    cur = { meta, pct: meta.pct || 0, n: 0, ready: false };
+    cur = { meta, pct: meta.pct || 0, n: 0, ready: false, restoring: true };   // restoring: ignore position events until the saved page is back on screen
     show('reader'); $('#rtitle').textContent = meta.title; $('#ctl').classList.remove('hide'); $('#sb').classList.remove('hide'); $('#rtop').classList.remove('hide');
     $('#pgGo').style.display = 'flex'; $('#meas').textContent = ''; $('#srchList').innerHTML = ''; $('#srchIn').value = '';
     setWpmUI();
     const buf = await file.blob.arrayBuffer();
     if (meta.format === 'pdf') await openPdf(buf); else await openEpub(buf);
     cur.ready = true; lastAct = Date.now();
+    { const me = cur; setTimeout(() => { if (cur === me) me.restoring = false; }, 2000); }
     cur.tick = setInterval(tick, 2000);
     acquireWake(); updateUI();
   } catch (e) { console.error(e); showErr('Could not open book: ' + ((e && (e.message || e.name)) || e)); cur = null; show('lib'); }
@@ -1029,11 +1034,15 @@ async function openEpub(buf) {
   const m = cur.meta;
   const book = ePub(buf, { openAs: 'binary' }); cur.book = book;
   const view = $('#view'); view.innerHTML = '';
-  const rend = book.renderTo(view, { manager: 'continuous', flow: 'scrolled', width: '100%', height: '100%' });
+  const page = S.flow === 'page'; cur.paged = page; view.classList.toggle('paged', page);
+  const rend = book.renderTo(view, page ? { manager: 'default', flow: 'paginated', spread: 'none', width: '100%', height: '100%' } : { manager: 'continuous', flow: 'scrolled', width: '100%', height: '100%' });
   cur.rend = rend;
-  rend.themes.default({ body: { 'padding': '0 5% !important', 'line-height': '1.6' }, 'img': { 'max-width': '100% !important' } });
+  rend.themes.default(page ? { body: { 'line-height': '1.6' }, 'img': { 'max-width': '100% !important', 'max-height': '90vh !important' } } : { body: { 'padding': '0 5% !important', 'line-height': '1.6' }, 'img': { 'max-width': '100% !important' } });
   rend.themes.fontSize('100%');   // sizes are applied per element below, so books with their own sizes scale too
   rend.on('rendered', (sec, view) => { try { scaleDoc(view.contents.document); } catch (e) {} });
+  rend.themes.override('touch-action', page ? 'none' : 'pan-y', true);
+  rend.hooks.content.register(c => attachGestures(c.document));
+  rend.on('keydown', e => pageKey(e));
   applyTheme(); applyFont(); applyLayout();
   m.marks = m.marks || []; m.hl = m.hl || [];
   m.hl.forEach(drawHl);
@@ -1047,9 +1056,12 @@ async function openEpub(buf) {
   if (m.locations) book.locations.load(m.locations);
   rend.on('relocated', loc => {
     if (!cur || !loc || !loc.start) return;
-    const pct = book.locations.length() ? book.locations.percentageFromCfi(loc.start.cfi) : cur.pct;
+    cur.lastLoc = loc;
+    const L = book.locations, has = L.length();
+    const pct = has ? L.percentageFromCfi(loc.start.cfi) : cur.pct;
     if (cur.ready) lastAct = Date.now();
-    setProgress(pct, { cfi: loc.start.cfi });
+    const ex = { cfi: loc.start.cfi }; if (has) ex.pg = L.locationFromCfi(loc.start.cfi);
+    setProgress(pct, ex);
   });
   rend.on('click', clickR);
   await book.ready;
@@ -1058,13 +1070,21 @@ async function openEpub(buf) {
     buildToc(flat(nav.toc || []));
   });
   await rend.display(m.cfi || undefined);
-  cur.scroller = rend.manager.container;
+  // make sure we are back on the saved page: if the restore landed elsewhere, jump to the top of that page
+  if (m.pg != null && book.locations.length()) {
+    await new Promise(r => setTimeout(r, 800));
+    try {
+      const at = cur.lastLoc && cur.lastLoc.start ? book.locations.locationFromCfi(cur.lastLoc.start.cfi) : -1;
+      if (at !== m.pg) await rend.display(book.locations.cfiFromLocation(m.pg));
+    } catch (e) {}
+  }
+  cur.scroller = page ? null : rend.manager.container;
 }
 async function openPdf(buf) {
   const m = cur.meta;
   const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buf.slice(0)), isEvalSupported: false }).promise; cur.pdf = pdf;
   const view = $('#view'); view.innerHTML = '';
-  const sc = document.createElement('div'); sc.className = 'pdfscroll'; view.appendChild(sc); cur.scroller = sc;
+  const sc = document.createElement('div'); sc.className = 'pdfscroll'; view.appendChild(sc); cur.scroller = sc; cur.paged = false; view.classList.remove('paged'); attachGestures(sc);
   cur.sizes = [];
   for (let i = 1; i <= pdf.numPages; i++) {
     if (i % 25 === 0) busy('Preparing pages… ' + i + '/' + pdf.numPages);
@@ -1073,13 +1093,14 @@ async function openPdf(buf) {
   }
   const pw = m.pageWords || []; cur.cum = [0]; pw.forEach((n, i) => cur.cum.push(cur.cum[i] + n));
   layoutPdf(m.frac || 0);
+  if (m.pg != null) scrollToPage(m.pg);   // back to the top of the last page
   let raf = 0;
   sc.addEventListener('scroll', () => {
     if (raf) return; raf = requestAnimationFrame(() => {
       raf = 0; if (!cur) return;
       if (cur.ready && !auto.on) lastAct = Date.now();
       const atEnd = sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 2;
-      setProgress(atEnd ? 1 : pdfPct(), { frac: sc.scrollTop / Math.max(1, sc.scrollHeight) });
+      setProgress(atEnd ? 1 : pdfPct(), { frac: sc.scrollTop / Math.max(1, sc.scrollHeight), pg: pdfPage() });
     });
   }, { passive: true });
   sc.addEventListener('click', clickR);
@@ -1132,6 +1153,7 @@ function pdfSeek(p) {
   const pw = cur.meta.pageWords[i] || 1;
   sc.scrollTop = cur.offs[i] + cur.hts[i] * clamp((tw - cur.cum[i]) / pw, 0, 1);
 }
+function pdfPage() { const o = cur.offs || [], y = cur.scroller.scrollTop + 5; let i = 0; while (i < o.length - 1 && o[i + 1] <= y) i++; return i; }
 function scrollToPage(i) { if (cur.offs && cur.offs[i] != null) cur.scroller.scrollTop = cur.offs[i]; }
 async function pdfToc() {
   try {
@@ -1199,7 +1221,7 @@ function buildToc(list) {
       Promise.resolve(cur.rend.display(shared ? it.href : base)).catch(() => {}).then(() => {
         // epub.js can land short when earlier chapters load above and shift the layout, so
         // line the chapter's start up with the top of the view, re-checking until it settles
-        if (shared || it.idx < 0) return;
+        if (shared || it.idx < 0 || book.paged) return;
         let n = 0;
         const fix = () => {
           if (cur !== book) return;
@@ -1231,7 +1253,7 @@ function markToc() {
 let saveT; const saveSoon = () => { clearTimeout(saveT); saveT = setTimeout(saveNow, 1500); };
 const saveNow = () => { if (cur) DB.put('books', cur.meta).catch(() => {}); };
 function setProgress(pct, extra) {
-  if (!cur) return;
+  if (!cur || cur.restoring) return;
   cur.pct = clamp(pct || 0, 0, 1);
   Object.assign(cur.meta, { pct: cur.pct, last: Date.now() }, extra || {});
   updateUI(); saveSoon();
@@ -1336,6 +1358,7 @@ function pxPerWord() {
   return auto.ppw;
 }
 function toggleAuto(force) {
+  if (cur && cur.paged && (force === undefined ? !auto.on : force)) { toast('Auto-scroll needs the Scroll layout (Aa → Layout)'); return; }
   auto.on = force === undefined ? !auto.on : force;
   $('#play').innerHTML = auto.on ? '&#10074;&#10074;' : '&#9654;';
   if (auto.on) { auto.last = performance.now(); auto.t0 = auto.last + (S.cd || 0) * 1000; auto.pos = null; auto.set = 0; auto.ppwT = 0; auto.acc = 0; auto.nudgeT = 0; auto.fr = 0; auto.frameMs = 0; requestAnimationFrame(stepAuto); }
@@ -1439,7 +1462,7 @@ async function closeBook() {
 async function acquireWake() { try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {} }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { flush(); saveNow(); } else if (cur) acquireWake(); });
 addEventListener('pagehide', () => { flush(); saveNow(); });
-['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ev => document.addEventListener(ev, () => { lastAct = Date.now(); }, { passive: true }));
+['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ev => document.addEventListener(ev, () => { lastAct = Date.now(); if (cur && cur.ready) cur.restoring = false; }, { passive: true }));
 
 /* font / zoom */
 const FONTS = [['Book default', ''], ['Serif', 'Georgia, "Noto Serif", serif'], ['Sans', 'Roboto, system-ui, sans-serif']];
@@ -1447,10 +1470,16 @@ function applyFont() { if (cur && cur.rend) cur.rend.themes.override('font-famil
 function applyLayout() {
   if (!cur || !cur.rend) return;
   const t = cur.rend.themes;
-  t.override('line-height', String(S.lh), true); t.override('padding-left', S.mg + '%', true); t.override('padding-right', S.mg + '%', true);
+  t.override('line-height', String(S.lh), true);
+  if (!cur.paged) { t.override('padding-left', S.mg + '%', true); t.override('padding-right', S.mg + '%', true); }
 }
 function applyDim() { $('#dim').style.opacity = String((100 - S.br) / 100); }
 function syncTxt() {
+  const pdf = cur && cur.meta.format === 'pdf';
+  $('#fsL').textContent = pdf ? 'Zoom' : 'Text size';
+  $('#fsR').min = pdf ? 60 : 60; $('#fsR').max = pdf ? 250 : 240; $('#fsR').value = pdf ? Math.round(S.zoom * 100) : S.fontPct; $('#fsV').textContent = $('#fsR').value + '%';
+  $('#flowRow').style.display = pdf ? 'none' : 'flex';
+  document.querySelectorAll('#txt [data-flow]').forEach(b => b.classList.toggle('pri', b.dataset.flow === S.flow));
   $('#lhR').value = S.lh; $('#lhV').textContent = (+S.lh).toFixed(1);
   $('#mgR').value = S.mg; $('#mgV').textContent = S.mg + '%';
   $('#brR').value = S.br; $('#brV').textContent = S.br + '%';
@@ -1470,9 +1499,14 @@ $('#brR').oninput = e => { S.br = +e.target.value; applyDim(); syncTxt(); saveS(
 
 /* ---------- selection: define / highlight / note ---------- */
 let SEL = null, selAt = 0;
-function clickR() {
+function clickR(e) {
   if (Date.now() - selAt < 600) return;   // the tap that made the selection must not toggle the bars
   if ($('#sel').classList.contains('on') || $('#txt').classList.contains('on')) { hideSel(); $('#txt').classList.remove('on'); return; }
+  if (cur && cur.paged && e && typeof e.clientX === 'number') {   // Pages layout: tap the edges to turn, centre to show/hide bars
+    const c = cur.rend.manager.container, x = (e.clientX - (c.scrollLeft || 0)) / Math.max(1, c.clientWidth);
+    if (x < 0.28) return pageGo(-1);
+    if (x > 0.72) return pageGo(1);
+  }
   toggleUI();
 }
 function hideSel() {
@@ -1628,12 +1662,60 @@ function scaleDoc(doc) {
   els.forEach(e => e.style.setProperty('font-size', (+e.dataset.fs0 * k).toFixed(2) + 'px', 'important'));
 }
 function scaleAllEpub() { if (cur && cur.rend) cur.rend.getContents().forEach(c => { try { scaleDoc(c.document); } catch (e) {} }); }
-function bump(dir) {
+function curSize() { return cur.meta.format === 'epub' ? S.fontPct : Math.round(S.zoom * 100); }
+function setSize(v, quiet) {
   if (!cur) return;
-  if (cur.meta.format === 'epub') { S.fontPct = clamp(S.fontPct + dir * 10, 60, 240); scaleAllEpub(); toast('Text ' + S.fontPct + '%'); }
-  else { S.zoom = clamp(+(S.zoom + dir * 0.15).toFixed(2), 0.6, 2.5); layoutPdf(cur.scroller.scrollTop / Math.max(1, cur.scroller.scrollHeight)); toast('Zoom ' + Math.round(S.zoom * 100) + '%'); }
-  saveS();
+  v = clamp(Math.round(v / 5) * 5, 60, cur.meta.format === 'epub' ? 240 : 250);
+  if (v === curSize()) return;
+  if (cur.meta.format === 'epub') {
+    S.fontPct = v; scaleAllEpub();
+    setTimeout(() => { try { cur.rend.resize(); } catch (e) {} }, 60);
+  } else { S.zoom = v / 100; layoutPdf(cur.scroller.scrollTop / Math.max(1, cur.scroller.scrollHeight)); }
+  if (!quiet) toast((cur.meta.format === 'epub' ? 'Text ' : 'Zoom ') + v + '%');
+  saveS(); syncTxt();
 }
+function bump(dir) { if (cur) setSize(curSize() + dir * 10); }
+/* touch: pinch = text size / zoom, swipe = turn page (Pages layout) */
+function attachGestures(el) {
+  let pin = false, d0 = 1, v0 = 100, k = 1, sx = 0, sy = 0, st = 0, one = false;
+  const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1;
+  el.addEventListener('touchstart', e => {
+    if (e.touches.length === 2 && cur) { pin = true; one = false; d0 = dist(e.touches); v0 = curSize(); k = 1; }
+    if (cur && cur.ready) cur.restoring = false;
+    if (e.touches.length === 2 && cur) {} else if (e.touches.length === 1) { one = !pin; sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now(); }
+  }, { passive: true });
+  el.addEventListener('touchmove', e => {
+    if (pin && e.touches.length === 2) {
+      e.preventDefault(); k = dist(e.touches) / d0;
+      const v = clamp(Math.round(v0 * k / 5) * 5, 60, cur.meta.format === 'epub' ? 240 : 250);
+      $('#busyMsg').textContent = (cur.meta.format === 'epub' ? 'Text ' : 'Zoom ') + v + '%'; $('#busy').classList.add('on');
+    }
+  }, { passive: false });
+  el.addEventListener('touchend', e => {
+    if (pin) {
+      if (e.touches.length === 0) { pin = false; $('#busy').classList.remove('on'); if (cur) setSize(v0 * k); }
+      return;
+    }
+    if (one && cur && cur.paged && e.changedTouches.length === 1 && Date.now() - st < 700) {
+      const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+      if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) { selAt = Date.now(); pageGo(dx < 0 ? 1 : -1); }
+    }
+    one = false;
+  }, { passive: true });
+}
+function pageGo(dir) { if (cur && cur.rend) { dir > 0 ? cur.rend.next() : cur.rend.prev(); lastAct = Date.now(); } }
+function pageKey(e) {
+  if (!cur || !cur.paged || !cur.rend) return;
+  if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') pageGo(1);
+  else if (e.key === 'ArrowLeft' || e.key === 'PageUp') pageGo(-1);
+}
+document.addEventListener('keydown', pageKey);
+$('#fsR').oninput = e => setSize(+e.target.value, true);
+document.querySelectorAll('#txt [data-flow]').forEach(b => b.onclick = async () => {
+  if (!cur || cur.meta.format === 'pdf' || S.flow === b.dataset.flow) return;
+  S.flow = b.dataset.flow; saveS(); const id = cur.meta.id;
+  await closeBook(); await openBook(id);
+});
 
 /* ---------- backup / export / restore ----------
    Full backup  = one .zip: reader-backup.json (everything) + books/<id>.<epub|pdf> + covers/<id>.jpg
@@ -1682,7 +1764,7 @@ $('#bBak').onclick = async () => {
   } catch (err) { console.error(err); showErr('Backup failed: ' + ((err && err.message) || err) + (err && err.name === 'RangeError' ? ' (library too large for one backup on this device)' : '')); }
 };
 $('#bExp').onclick = async () => {
-  const books = (await DB.all('books')).map(b => ({ id: b.id, title: b.title, author: b.author, pct: b.pct, cfi: b.cfi, frac: b.frac, last: b.last, folder: b.folder || '', marks: b.marks, hl: b.hl }));
+  const books = (await DB.all('books')).map(b => ({ id: b.id, title: b.title, author: b.author, pct: b.pct, cfi: b.cfi, frac: b.frac, pg: b.pg, last: b.last, folder: b.folder || '', marks: b.marks, hl: b.hl }));
   const data = JSON.stringify({ v: 1, settings: S, folders: FOLDERS, books, stats: await DB.all('stats') });
   saveBlob(new Blob([data], { type: 'application/json' }), 'reader-progress-' + today() + '.json');
 };
@@ -1695,6 +1777,8 @@ function applyProgress(b, ib) {
   const pct = rNum(ib.pct, 0, 1), frac = rNum(ib.frac, 0, 1), last = rNum(ib.last, 0, 8.64e15);
   if (pct !== undefined) b.pct = pct; if (frac !== undefined) b.frac = frac; if (last !== undefined) b.last = last;
   if (typeof ib.cfi === 'string' && ib.cfi.length < 2000) b.cfi = ib.cfi;
+  const pg = rNum(ib.pg, 0, 1e7);
+  if (pg !== undefined) b.pg = Math.round(pg); else if (pct !== undefined) delete b.pg;   // older files have no page: don't keep one that no longer matches
   if (typeof ib.folder === 'string' && ib.folder.length < 100) b.folder = ib.folder ? addFolder(ib.folder) : '';
   if (Array.isArray(ib.marks)) b.marks = rArr(ib.marks);
   if (Array.isArray(ib.hl)) b.hl = rArr(ib.hl);
