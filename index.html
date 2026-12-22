@@ -1568,14 +1568,17 @@ async function openEpub(buf) {
     const flat = (items, d = 0) => items.flatMap(it => [{ label: (it.label || '').trim(), depth: d, href: it.href }, ...flat(it.subitems || [], d + 1)]);
     buildToc(flat(nav.toc || []));
   });
+  // books last read in an older version have a position but no page number: work the page out from the position
+  const oldPage = m.pg == null && m.cfi && book.locations.length() ? locIndex(book, m.cfi) : null;
   await rend.display(m.cfi || undefined);
   cur.scroller = page ? null : rend.manager.container;
   // make sure we are back on the saved page: if the restore landed elsewhere, go to the top of that page
-  if (m.pg != null && book.locations.length()) {
+  const want = oldPage != null ? oldPage : m.pg;
+  if (want != null && book.locations.length()) {
     await new Promise(r => setTimeout(r, 800));
     try {
       const p = epubPage(), at = p ? p[0] - 1 : -1;
-      if (at < 0 || Math.abs(at - m.pg) > (m.pv === 2 && !page ? 0 : 1)) goPage(clamp(m.pg, 0, book.locations.length() - 1));
+      if (at < 0 || Math.abs(at - want) > (oldPage == null && m.pv === 2 && !page ? 0 : 1)) goPage(clamp(want, 0, book.locations.length() - 1));
     } catch (e) {}
   }
 }
