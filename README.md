@@ -1,6 +1,6 @@
 # Reader
 
-Personal EPUB/PDF reader (PWA). Books, notes and stats are stored only in the browser on the device (IndexedDB); nothing is uploaded.
+Personal EPUB/PDF reader (PWA). Books, notes and stats are stored only in the browser on the device (IndexedDB); nothing is uploaded. Word (.docx), text, Markdown and web page files are converted to EPUB on the device when added.
 
 Privacy notes:
 - The "Define" button sends the selected word to api.dictionaryapi.dev.
