@@ -1,9 +1,11 @@
-const V = 'reader-v9';
+const V = 'reader-v10';
 const CDN = [
   'lib/jszip.min.js',
   'lib/epub.min.js',
   'lib/pdf.min.mjs',
-  'lib/pdf.worker.min.mjs'
+  'lib/pdf.worker.min.mjs',
+  'lib/manrope-latin.woff2',
+  'lib/manrope-latin-ext.woff2'
 ];
 const SHELL = ['./', 'index.html', 'manifest.json', 'icon.svg'];
 

@@ -4,168 +4,275 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' blob:; img-src 'self' data: blob:; font-src 'self' data: blob:; frame-src 'self' blob: data: about:; connect-src 'self' blob: data: https://api.dictionaryapi.dev; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
-<meta name="theme-color" content="#121212">
+<meta name="theme-color" content="#101820">
 <title>Reader</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg">
 <style>
-:root{--bg:#fafafa;--fg:#1a1a1a;--mut:#6b6b6b;--card:#fff;--line:#d9d9d9;--acc:#2f63c9;--onacc:#fff}
-[data-theme=dark]{--bg:#121212;--fg:#dcdcdc;--mut:#8a8a8a;--card:#1e1e1e;--line:#2d2d2d;--acc:#8ab4f8;--onacc:#101010}
+/* Manrope is bundled so the app keeps its font offline (the CSP also blocks font CDNs) */
+@font-face{font-family:Manrope;font-weight:200 800;font-display:swap;src:url(lib/manrope-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:Manrope;font-weight:200 800;font-display:swap;src:url(lib/manrope-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+/* ground = behind the pages, page = the paper, bg = library/panels, rail = left menu, bar = bottom bar */
+:root{--ground:#dde4ea;--page:#fdfefe;--bg:#f3f6f9;--rail:#e4eaf0;--bar:#ffffff;--card:#e9eef3;--sel:#d3dde6;--fg:#1c2a36;--mut:#51626f;--line:#cbd5de;--edge:#a3b3c0;--acc:#9c4100;--onacc:#fff;
+  --e1:#f4f7f9;--e2:#ebf0f4;--e3:#e2e9ee;--shade:rgba(40,60,80,.28);--railw:104px;--barh:104px;--num:40px}
+[data-theme=dark]{--ground:#0f161d;--page:#1a2530;--bg:#17212b;--rail:#101820;--bar:#1f2c38;--card:#24333f;--sel:#2c3d4b;--fg:#d3dce4;--mut:#a4b3c0;--line:#2b3b49;--edge:#5a7186;--acc:#ff9950;--onacc:#101820;
+  --e1:#16202a;--e2:#131c25;--e3:#101820;--shade:rgba(0,0,0,.6)}
+@media (max-width:600px){:root{--railw:68px;--barh:76px;--num:32px}}
+@media (max-height:560px){:root{--barh:64px;--num:28px}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,-apple-system,Roboto,sans-serif;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
-button{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:8px 14px;font:inherit;min-height:44px;min-width:44px;cursor:pointer}
-button.pri{background:var(--acc);color:var(--onacc);border-color:var(--acc);font-weight:600}
-button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:500 16px/1.4 Manrope,system-ui,sans-serif;font-variant-numeric:tabular-nums;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+button{background:var(--card);color:var(--fg);border:0;border-radius:10px;padding:8px 14px;font:inherit;font-weight:600;min-height:44px;min-width:44px;cursor:pointer}
+button.pri{background:var(--acc);color:var(--onacc);font-weight:700}
+button:focus-visible,input:focus-visible,.row:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+input,textarea{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:10px;font:inherit}
 .screen{display:none;position:fixed;inset:0;flex-direction:column}
 .screen.on{display:flex}
-.bar{display:flex;align-items:center;gap:8px;padding:6px 12px;border-bottom:1px solid var(--line);background:var(--bg);min-height:52px}
-.bar h1{font-size:1.2rem;margin:0}
+#lib,#stats{left:var(--railw)}
 .sp{flex:1}
 .mut{color:var(--mut)}
+/* left menu */
+.rail{position:fixed;left:0;top:0;bottom:0;width:var(--railw);padding:24px 0;background:var(--rail);box-shadow:1px 0 0 var(--line);z-index:12;display:flex;flex-direction:column;align-items:center;gap:12px;overflow-y:auto;scrollbar-width:none}
+.rail::-webkit-scrollbar{display:none}
+.rail[hidden]{display:none}
+.rail button{flex:none;width:84px;height:76px;padding:0;background:none;color:var(--mut);font-size:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px}
+.rail button.on{background:var(--sel);color:var(--acc)}
+.rail svg,#ctl svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#rrail{bottom:var(--barh)}
+#modes{padding:4px;border-radius:14px;background:var(--bar);display:flex;flex-direction:column;gap:4px;flex:none}
+#modes button{width:76px;height:76px;font-weight:700}
+@media (max-width:600px),(max-height:900px){
+  .rail{padding:10px 0;gap:4px}
+  .rail button,#modes button{height:60px;gap:4px}
+}
+@media (max-width:600px){
+  .rail button{width:62px;font-size:11px}#modes button{width:56px}
+  .rail svg{width:22px;height:22px}
+}
+@media (max-height:560px){.rail{padding:4px 0;gap:2px}.rail button,#modes button{height:48px;gap:1px;font-size:11px}.rail svg{width:20px;height:20px}}
 /* library */
-#grid{flex:1;overflow:auto;padding:16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px;align-content:start}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer;display:flex;flex-direction:column;position:relative}
-.cov{aspect-ratio:2/3;background:var(--line);display:flex;align-items:center;justify-content:center;font-size:2rem;color:var(--mut);overflow:hidden}
-.cov img{width:100%;height:100%;object-fit:cover}
-.meta{padding:8px 10px 10px}
-.meta b{display:block;font-size:.9rem;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.meta small{color:var(--mut);display:block;margin-top:2px}
-.prog{height:4px;background:var(--line);margin-top:6px;border-radius:2px;overflow:hidden}
-.prog i{display:block;height:100%;background:var(--acc)}
-.del{position:absolute;top:6px;right:6px;min-height:32px;min-width:32px;padding:0;border-radius:16px;opacity:.85}
-.fin{color:var(--acc)}
-#fbar{display:flex;gap:8px;padding:8px 12px;overflow-x:auto;border-bottom:1px solid var(--line);align-items:center;scrollbar-width:none}
+#libmain{flex:1;overflow:auto;padding:32px 36px}
+.lhead{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{margin:0;font-size:32px;font-weight:800;letter-spacing:-.02em;line-height:1.2}
+.lhead .pri{height:52px;padding:0 24px;font-size:17px}
+#lsearch{display:none;width:100%;margin-top:18px;min-height:48px;padding:0 14px}
+#lsearch.on{display:block}
+#fbar{display:none;gap:8px;margin-top:18px;overflow-x:auto;align-items:center;scrollbar-width:none;padding:3px}
+#fbar.on{display:flex}
 #fbar::-webkit-scrollbar{display:none}
 #fbar button,#fbar input{flex:none;white-space:nowrap}
-#fbar button{border-radius:20px;min-height:40px;padding:4px 14px}
-#fbar button.on{background:var(--acc);color:var(--onacc);border-color:var(--acc);font-weight:600}
-#fbar input,#mv input{min-height:40px;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:0 10px;font:inherit;min-width:0}
-.mvb{position:absolute;top:6px;left:6px;min-height:32px;min-width:32px;padding:0;border-radius:16px;opacity:.9;z-index:2}
+#fbar button.on{background:var(--acc);color:var(--onacc);font-weight:700}
+#fbar input,#mv input{min-height:44px;padding:0 10px;min-width:0}
+#kpi{margin-top:26px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-radius:10px;background:var(--bar)}
+#kpi div{padding:20px 22px}
+#kpi b{display:block;font-size:27px;font-weight:800;letter-spacing:-.01em;line-height:1.3}
+#kpi small{font-size:15px;color:var(--mut)}
+#grid{margin-top:22px}
+.row{height:94px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:44px minmax(0,1fr) 130px 84px 44px;align-items:center;column-gap:20px;cursor:pointer}
+.cov{width:44px;height:66px;border-radius:3px;background:var(--sel);display:flex;align-items:center;justify-content:center;font-weight:700;color:var(--mut);overflow:hidden}
+.cov img{width:100%;height:100%;object-fit:cover}
+.meta b{font-size:19px;font-weight:600;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.meta small{font-size:15px;color:var(--mut);display:block;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prog{height:6px;background:var(--sel)}
+.prog i{display:block;height:100%;background:var(--acc)}
+.lft{text-align:right;font-size:17px}
+.dots{background:none;color:var(--mut);padding:0;font-size:22px}
+#empty{text-align:center;padding:48px 24px}
+#more{position:fixed;left:calc(var(--railw) + 8px);bottom:24px;width:min(300px,calc(100vw - var(--railw) - 16px));border-radius:12px;background:var(--card);padding:10px;box-shadow:0 12px 40px var(--shade);display:none;flex-direction:column;z-index:13}
+#more.on{display:flex}
+#more button{height:54px;background:none;text-align:left;padding:0 16px;font-size:17px;font-weight:500}
+#more button:hover{background:var(--sel)}
+#more small{padding:6px 16px}
+@media (max-width:600px){
+  #libmain{padding:16px 14px}
+  h1{font-size:25px}.lhead .pri{height:46px;padding:0 14px;font-size:15px}
+  #kpi{margin-top:16px}#kpi div{padding:12px 10px}#kpi b{font-size:18px}#kpi small{font-size:12px}
+  #grid{margin-top:10px}
+  .row{height:auto;min-height:92px;padding:10px 0;grid-template-columns:44px minmax(0,1fr) auto 36px;column-gap:10px;row-gap:6px}
+  .row .prog{grid-column:2/4;grid-row:2}.row .cov{grid-row:1/3}.row .dots{grid-row:1/3;grid-column:4;min-width:36px}
+  .meta b{font-size:16px}.meta small{font-size:13px}.lft{font-size:14px}
+}
 .fl{color:var(--mut)}
 #mv{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:40;padding:16px}
 #mv.on{display:flex}
-.mvbox{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:14px;width:min(380px,100%);max-height:80vh;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.mvbox{background:var(--bg);border-radius:14px;padding:16px;width:min(380px,100%);max-height:80vh;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.mvbox>*{flex:none}
 .mvrow{display:flex;gap:8px}
 .mvrow input{flex:1}
-#empty{text-align:center;padding:48px 24px}
-#libfoot{display:flex;gap:8px;padding:8px 12px;border-top:1px solid var(--line);flex-wrap:wrap;align-items:center}
+.danger{background:#b3261e!important;color:#fff!important}
 /* stats */
-#statsBody{flex:1;overflow:auto;padding:16px;max-width:720px;width:100%;margin:0 auto}
-.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
-.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+#statsBody{flex:1;overflow:auto;padding:32px 36px;width:100%;max-width:900px}
+@media (max-width:600px){#statsBody{padding:16px 14px}}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-top:20px}
+.tile{background:var(--bar);border-radius:10px;padding:16px}
 .tile small{color:var(--mut);display:block}
-.tile b{font-size:1.4rem}
+.tile b{font-size:1.5rem;font-weight:800}
 .chart{display:flex;align-items:flex-end;gap:4px;height:160px;margin:12px 0 4px;border-bottom:1px solid var(--line)}
 .chart div{flex:1;background:var(--acc);border-radius:3px 3px 0 0;min-height:2px;position:relative}
 .axis{display:flex;gap:4px;font-size:.7rem;color:var(--mut)}
 .axis span{flex:1;text-align:center;overflow:hidden}
-h2{font-size:1rem;margin:20px 0 4px}
-/* reader */
-#rtop{gap:6px;position:absolute;top:0;left:0;right:0;z-index:7;transition:transform .2s}
-#rtop.hide{transform:translateY(-110%)}
-.rinfo{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}
-#rtitle{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#eta{color:var(--mut);font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.brk{display:none}
-/* phones: library bar on two rows, short button labels */
+h2{font-size:1.1rem;font-weight:800;margin:24px 0 4px}
+/* reader: the page area never changes size, so the text does not move when the menus hide */
+#reader{background:var(--ground)}
+#view{position:absolute;inset:0;overflow:hidden;touch-action:pan-y}
+#view.paged{touch-action:none}
+.page{position:absolute;left:max(40px,50% - 460px);right:max(40px,50% - 460px);background:var(--page)}
+.page.roll{top:0;bottom:var(--num);box-shadow:0 0 0 1px var(--edge),0 0 24px var(--shade)}
+.page.flip{top:24px;bottom:calc(var(--barh) + 12px);border-radius:4px}
+.page.flip,#view.paged .pg{box-shadow:0 0 0 1px var(--edge),6px 4px 0 0 var(--e1),6px 4px 0 1px var(--edge),12px 8px 0 0 var(--e2),12px 8px 0 1px var(--edge),18px 12px 0 0 var(--e3),18px 12px 0 1px var(--edge),0 18px 40px 10px var(--shade)}
+.pgin{position:absolute;inset:0}
+.page.flip .pgin{top:20px;bottom:20px}
 @media (max-width:600px){
-  .bar{gap:6px;padding:6px 8px}
-  .bar button{padding:8px 10px}
-  .lbl{display:none}
-  #eta{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:.75rem;line-height:1.2}
-  /* reader bar: slimmer buttons so the title and progress line get the room */
-  #rtop{gap:4px;padding:6px 6px}
-  #rtop button{min-width:40px;padding:8px 6px}
-  #rtitle{font-size:.95rem}
-  #lbar{flex-wrap:wrap;row-gap:8px}
-  #lbar h1{order:1}#lbar .sp{order:2}#bTheme{order:3}#bStats{order:4}
-  #lbar .brk{display:block;order:5;flex-basis:100%;height:0}
-  #lsearch{order:6;max-width:none}#bConv{order:7}#bAdd{order:8}
+  .page{left:0;right:0}
+  .page.flip{top:10px;left:8px;right:14px}
+  .page.flip,#view.paged .pg{box-shadow:0 0 0 1px var(--edge),4px 3px 0 0 var(--e1),4px 3px 0 1px var(--edge),8px 6px 0 0 var(--e2),8px 6px 0 1px var(--edge),0 10px 24px 4px var(--shade)}
 }
-#view{position:absolute;top:0;left:0;right:28px;bottom:0;overflow:hidden;touch-action:pan-y}
-#view.paged{top:46px;bottom:56px;touch-action:none}
+/* page breaks in a scrolling EPUB: a thin line and the number of the page that starts there */
+.brkl{position:absolute;left:0;right:0;height:1px;background:var(--edge);pointer-events:none;z-index:2}
+.brkl i{position:absolute;right:10px;top:3px;font:600 11px Manrope,sans-serif;color:var(--mut)}
+@media (max-width:600px){.brkl i{display:none}}
 .epub-container,.pdfscroll{scrollbar-width:none}
 .epub-container::-webkit-scrollbar,.pdfscroll::-webkit-scrollbar{display:none}
-.pdfscroll{position:absolute;inset:0;overflow:auto;padding:60px 8px 8px;touch-action:pan-x pan-y}
-.pg{position:relative;margin:0 auto 8px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.3)}
-.pg canvas{display:block}
-[data-theme=dark] .pg canvas{filter:invert(.9) hue-rotate(180deg)}
+.pdfscroll{position:absolute;inset:0 0 var(--num) 0;overflow:auto;padding:24px 0 var(--barh);touch-action:pan-x pan-y}
+#view.paged .pdfscroll{overflow:hidden;padding:24px 0 0;display:flex;flex-direction:column;align-items:center;touch-action:none}
+.pg{position:relative;margin:0 auto 28px;background:#fff;border-radius:4px;box-shadow:0 0 0 1px var(--edge),0 10px 24px var(--shade);isolation:isolate;flex:none}
+.pg canvas{display:block;border-radius:4px}
+[data-theme=dark] .pg{background:var(--page)}
+[data-theme=dark] .pg canvas{filter:invert(1) hue-rotate(180deg);mix-blend-mode:screen;opacity:.85}
+#pgNo{position:absolute;left:0;right:0;bottom:0;height:var(--num);display:none;align-items:center;justify-content:center;background:var(--ground);color:var(--mut);font-size:16px;font-weight:600;pointer-events:none;z-index:4}
+.bare #pgNo{display:flex}
+.bare #rrail,.bare #ctl,.bare #sb{visibility:hidden;opacity:0;pointer-events:none}
+#rrail,#ctl,#sb{transition:opacity .15s}
 /* scroller: 40px-wide touch zone, track and pill-shaped handle hug the right edge */
-#sb{position:absolute;right:0;top:52px;bottom:0;width:40px;touch-action:none;z-index:5;transition:opacity .2s;cursor:grab}
-#sb.hide{opacity:.3}
-#sb.drag{opacity:1;cursor:grabbing}
-#sb.arm{opacity:1}
+#sb{position:absolute;right:0;top:8px;bottom:calc(var(--barh) + 8px);width:40px;touch-action:none;z-index:5;cursor:grab}
+#sb.drag{cursor:grabbing}
 #sb.arm #thumb{transform:scale(1.08);opacity:.7}
 #sb::before{content:"";position:absolute;right:13px;top:0;bottom:0;width:3px;background:var(--line);border-radius:2px}
-#thumb{position:absolute;right:2px;width:25px;height:48px;border-radius:13px;background:var(--acc);box-shadow:0 1px 4px rgba(0,0,0,.4);
-  background-image:linear-gradient(var(--onacc),var(--onacc)),linear-gradient(var(--onacc),var(--onacc)),linear-gradient(var(--onacc),var(--onacc));
-  background-size:11px 2px;background-repeat:no-repeat;background-position:center 18px,center 23px,center 28px}
+#thumb{position:absolute;right:4px;width:20px;height:44px;border-radius:10px;background:var(--acc);box-shadow:0 1px 4px rgba(0,0,0,.4)}
 #sb.drag #thumb{transform:scale(1.08)}
-#sbTip{position:absolute;right:46px;transform:translateY(-50%);background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:.9rem;font-weight:600;white-space:nowrap;display:none;box-shadow:0 2px 8px rgba(0,0,0,.35);pointer-events:none}
+#sbTip{position:absolute;right:46px;transform:translateY(-50%);background:var(--card);color:var(--fg);border-radius:10px;padding:6px 10px;font-size:.9rem;font-weight:600;white-space:nowrap;display:none;box-shadow:0 2px 8px rgba(0,0,0,.35);pointer-events:none}
 #sb.drag #sbTip{display:block}
-#backSpot{position:absolute;left:12px;bottom:84px;z-index:7;background:var(--acc);color:var(--onacc);border:0;border-radius:22px;padding:10px 16px;font-weight:600;box-shadow:0 2px 10px rgba(0,0,0,.45)}
+#backSpot{position:absolute;left:calc(var(--railw) + 16px);bottom:calc(var(--barh) + 16px);z-index:7;background:var(--acc);color:var(--onacc);border-radius:22px;padding:10px 16px;box-shadow:0 2px 10px rgba(0,0,0,.45)}
 #backSpot[hidden]{display:none}
-#ctl{position:absolute;left:0;right:28px;bottom:0;z-index:6;background:var(--bg);border-top:1px solid var(--line);padding:8px 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;transition:transform .2s}
-#ctl.hide{transform:translateY(110%)}
-#wpmr{flex:1;min-width:120px;accent-color:var(--acc);height:44px}
-#wpmv{min-width:76px;text-align:center;font-weight:600}
-#toc{position:fixed;top:0;bottom:0;left:0;width:min(420px,90vw);background:var(--bg);border-right:1px solid var(--line);z-index:20;display:none;flex-direction:column}
-#toc.on{display:flex}
+.bare #backSpot{left:16px;bottom:calc(var(--num) + 12px)}
+/* bottom bar */
+#ctl{position:absolute;left:0;right:0;bottom:0;height:var(--barh);z-index:14;background:var(--bar);box-shadow:0 -1px 0 var(--line);padding:0 20px 0 28px;display:flex;gap:8px;align-items:center}
+#ctl button{height:60px;width:48px;padding:0;background:none;font-size:28px;font-weight:500;display:flex;align-items:center;justify-content:center;flex:none}
+#ctl #play{width:72px;background:var(--acc);color:var(--onacc)}
+#ctl #play svg{fill:currentColor;stroke:none}
+#wpmv{font-size:21px;font-weight:700;white-space:nowrap;text-align:center}
+#eta{flex:1;min-width:0;text-align:center;font-size:16px;line-height:1.45;color:var(--mut);white-space:nowrap;overflow:hidden}
+#eta span{display:block}
+#ctl #pgNum{width:auto;font-size:21px;font-weight:700;white-space:nowrap;gap:.3em;padding:0 2px}
+@media (max-width:600px){
+  #ctl{padding:0 6px;gap:0}
+  #ctl button{width:34px;min-width:34px;font-size:24px;height:56px}#ctl #play{width:46px;margin-right:2px}
+  #wpmv{font-size:15px;line-height:1.15}#wpmv small{display:block;font-size:11px;font-weight:600;color:var(--mut)}
+  #eta{font-size:12px}
+  #ctl #pgNum{flex-direction:column;gap:0;font-size:15px;line-height:1.15}#pgNum small{font-size:11px;color:var(--mut)}
+  #ctl svg{width:22px;height:22px}
+}
+#wpmv small,#pgNum small{font-size:inherit;font-weight:inherit}
+@media (max-width:600px){#wpmv small,#pgNum small{font-size:11px}}
+@media (max-height:560px){#ctl button{height:48px}}
+/* panels next to the left menu */
+#toc,#txt{position:fixed;top:0;bottom:var(--barh);left:calc(var(--railw) + 1px);width:min(400px,calc(100vw - var(--railw) - 1px));background:var(--bg);z-index:20;display:none;flex-direction:column;box-shadow:16px 0 40px var(--shade)}
+#toc.on,#txt.on{display:flex}
+.phead{display:flex;align-items:center;gap:8px;padding:20px 14px 8px 24px}
+.phead b{flex:1;font-size:19px;font-weight:800;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 #tocList{overflow:auto;flex:1}
-#tocList button.cur{color:var(--acc);font-weight:600;background:var(--card);box-shadow:inset 4px 0 0 var(--acc)}
-#tocList button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none}
+#tocList button{display:block;width:100%;text-align:left;border-bottom:1px solid var(--line);border-radius:0;background:none;font-weight:500}
+#tocList button.cur{color:var(--acc);font-weight:700;background:var(--sel);box-shadow:inset 4px 0 0 var(--acc)}
+#tocList button:disabled{opacity:.6}
 #pgGo{display:none;gap:8px;padding:8px 12px;border-top:1px solid var(--line)}
-#pgGo input{flex:1;min-height:44px;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:0 10px;font:inherit}
+#pgGo input,#srchIn{flex:1;min-width:0;min-height:44px;padding:0 10px}
 #busy{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:50;color:#fff;font-size:1.1rem;text-align:center;padding:24px}
 #busy.on{display:flex}
 #err{position:fixed;left:8px;right:8px;bottom:8px;z-index:100;background:#7a1f1f;color:#fff;border-radius:10px;padding:10px 12px;display:none;gap:10px;align-items:flex-start;font-size:.85rem;user-select:text;-webkit-user-select:text;word-break:break-word}
 #err.on{display:flex}
 #err span{flex:1}
 #err button{min-height:36px;background:#fff;color:#000}
-#lsearch{flex:1;max-width:260px;min-width:90px;min-height:40px;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:0 10px;font:inherit}
-#rMark{padding:0 10px}
-#meas{font-size:.8rem;white-space:nowrap}
 #dim{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:15}
 #cd{position:fixed;inset:0;display:none;align-items:center;justify-content:center;font-size:7rem;font-weight:700;z-index:16;pointer-events:none;color:var(--acc);text-shadow:0 2px 14px rgba(0,0,0,.6)}
 #cd.on{display:flex}
-.sheet{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--bg);border-top:1px solid var(--line);padding:12px 16px;display:none;flex-direction:column;gap:10px;max-height:65vh;overflow:auto;box-shadow:0 -4px 16px rgba(0,0,0,.3)}
-.sheet.on{display:flex}
+#sel{position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--bg);padding:16px 20px;display:none;flex-direction:column;gap:10px;max-height:65vh;overflow:auto;box-shadow:0 -4px 16px rgba(0,0,0,.3)}
+#sel.on{display:flex}
+#txt{overflow:auto;padding:28px 24px;gap:14px}
+#txt>*{flex:none}
+#txt h2{margin:0;font-size:25px;letter-spacing:-.01em}
+#txt label{display:flex;flex-wrap:wrap;justify-content:space-between;font-size:17px}
+#txt label b{font-weight:500;color:var(--mut)}
+#txt label input{width:100%;height:44px;margin:0;accent-color:var(--acc)}
 .srow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.srow>span{min-width:96px;color:var(--mut)}
-.srow input[type=range]{flex:1;min-width:120px;accent-color:var(--acc);height:36px}
-.srow button.pri{background:var(--acc);color:var(--onacc)}
+#txt .srow{gap:6px}
+#txt .srow>span{width:100%;font-size:17px}
+#txt .srow button{flex:1 1 auto;padding:8px 6px;font-size:15px}
+.x44{background:none;color:var(--mut);font-size:20px;padding:0}
 #selTxt{font-style:italic}
-#selOut{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px;font-size:.95rem}
-#noteIn{width:100%;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:8px;font:inherit;margin-bottom:8px}
+#selOut{background:var(--card);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px;font-size:.95rem}
+#noteIn{width:100%;padding:8px;margin-bottom:8px}
 #tabs{display:flex;border-bottom:1px solid var(--line)}
-#tabs button{flex:1;border:0;border-radius:0;background:none;border-bottom:3px solid transparent}
-#tabs button.on{border-bottom-color:var(--acc);font-weight:600}
+#tabs button{flex:1;border-radius:0;background:none;border-bottom:3px solid transparent}
+#tabs button.on{border-bottom-color:var(--acc);font-weight:700}
 #p-toc,#p-marks,#p-srch{flex:1;min-height:0;display:flex;flex-direction:column}
 #p-marks,#p-srch{display:none}
 #marksList,#srchList{overflow:auto;flex:1}
 .mrow{display:flex;align-items:stretch;border-bottom:1px solid var(--line)}
-.mrow button.go{flex:1;text-align:left;border:0;border-radius:0;background:none;white-space:normal}
+.mrow button.go{flex:1;text-align:left;border-radius:0;background:none;white-space:normal;font-weight:500}
 .mrow button.go small{display:block;color:var(--mut)}
-.mrow button.x{border:0;border-radius:0;background:none;min-width:44px}
+.mrow button.x{border-radius:0;background:none;min-width:44px}
 #srchBar{display:flex;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line)}
-#srchIn{flex:1;min-height:44px;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:0 10px;font:inherit}
 </style>
 </head>
 <body>
 
+<!-- icons, shared by the menus -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-books" viewBox="0 0 24 24"><path d="M5 4v16M10 4v16M15 4.5l4.5 15"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6h7l2 3h9v10H3z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M16.5 16.5L21 21"/></symbol>
+  <symbol id="i-stats" viewBox="0 0 24 24"><path d="M5 20v-7M12 20V4M19 20v-11"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path stroke-width="4" d="M5 12h.01M12 12h.01M19 12h.01"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M20 12H4M11 5l-7 7 7 7"/></symbol>
+  <symbol id="i-toc" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></symbol>
+  <symbol id="i-mark" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-5-6 5z"/></symbol>
+  <symbol id="i-disp" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4"/></symbol>
+  <symbol id="i-scroll" viewBox="0 0 24 24"><path d="M12 3v18M7 8l5-5 5 5M7 16l5 5 5-5"/></symbol>
+  <symbol id="i-pages" viewBox="0 0 24 24"><path d="M4 4h11v16H4zM18 6v14M21 8v12"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l12 7-12 7z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 5h4v14H7zM14 5h4v14h-4z"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+</defs></svg>
+
+<!-- LIBRARY MENU (library + stats) -->
+<nav id="lrail" class="rail" aria-label="Library menu">
+  <button id="nLib" class="on"><svg><use href="#i-books"/></svg>Library</button>
+  <button id="nFold"><svg><use href="#i-folder"/></svg>Folders</button>
+  <button id="nSrch"><svg><use href="#i-search"/></svg>Search</button>
+  <button id="bStats"><svg><use href="#i-stats"/></svg>Stats</button>
+  <span class="sp"></span>
+  <button id="nMore" aria-expanded="false"><svg><use href="#i-more"/></svg>More</button>
+</nav>
+<div id="more">
+  <button id="bConv">Convert PDF to EPUB</button>
+  <button id="bTheme">Theme</button>
+  <button id="bBak">Export: full backup with books</button>
+  <button id="bExp">Export: progress only</button>
+  <button id="bImp">Import a backup</button>
+  <small class="mut">build 2026-12-22 5B</small>
+</div>
+
 <!-- LIBRARY -->
 <section id="lib" class="screen on">
-  <header class="bar" id="lbar"><h1>Library</h1><input id="lsearch" type="search" placeholder="Search library" aria-label="Search library"><span class="sp"></span>
-    <button id="bTheme" title="Theme" aria-label="Theme">&#9680;</button>
-    <button id="bStats">Stats</button><span class="brk"></span>
-    <button id="bConv" title="Convert a PDF to EPUB and add it to the library">PDF &rarr; EPUB</button>
-    <button id="bAdd" class="pri" aria-label="Add books">+ Add<span class="lbl"> books</span></button></header>
-  <div id="fbar"></div>
-  <div id="grid"></div>
-  <div id="empty" class="mut" style="display:none"></div>
-  <div id="libfoot"><button id="bBak" title="Books, covers, progress, notes, stats and settings in one .zip">Full backup</button><button id="bExp" title="Progress, notes, stats and settings only (small .json, no book files)">Progress only</button><button id="bImp" title="Restore from a full backup (.zip) or a progress file (.json)">Restore</button>
-    <span class="mut" style="font-size:.8rem">Full backup includes the book files · build 2026-12-07 m.</span></div>
+  <div id="libmain">
+    <div class="lhead"><h1>Library</h1><button id="bAdd" class="pri">Add books</button></div>
+    <input id="lsearch" type="search" placeholder="Search library" aria-label="Search library">
+    <div id="fbar"></div>
+    <div id="kpi"></div>
+    <div id="grid"></div>
+    <div id="empty" class="mut" style="display:none"></div>
+  </div>
   <input type="file" id="file" accept=".epub,.pdf,application/epub+zip,application/pdf" multiple hidden>
   <input type="file" id="impFile" accept=".zip,.json,application/zip,application/x-zip-compressed,application/json" hidden>
   <input type="file" id="convFile" accept=".pdf,application/pdf" multiple hidden>
@@ -173,34 +280,39 @@ h2{font-size:1rem;margin:20px 0 4px}
 
 <!-- STATS -->
 <section id="stats" class="screen">
-  <header class="bar"><button id="sBack">&larr; Library</button><h1>Reading stats</h1></header>
   <div id="statsBody"></div>
 </section>
 
 <!-- READER -->
 <section id="reader" class="screen">
-  <header class="bar" id="rtop">
-    <button id="rBack" aria-label="Back to library">&larr;</button>
-    <button id="rToc" aria-label="Contents">&#9776;<span class="lbl"> Contents</span></button>
-    <div class="rinfo"><span id="rtitle"></span><span id="eta"><span id="etaMain"></span><span id="etaWpm" class="lbl"></span></span></div>
-    <button id="rMark" aria-label="Add bookmark" title="Bookmark this spot">&#128278;</button>
-    <button id="rTheme" title="Theme" aria-label="Theme">&#9680;</button>
-  </header>
   <div id="view"></div>
+  <div id="pgNo"></div>
   <button id="backSpot" hidden>&#8617; Back to where you were</button>
   <div id="sb"><div id="thumb"></div><div id="sbTip"></div></div>
+  <nav id="rrail" class="rail" aria-label="Book menu">
+    <button id="rBack"><svg><use href="#i-back"/></svg>Library</button>
+    <button id="rToc"><svg><use href="#i-toc"/></svg>Contents</button>
+    <button id="rMark" title="Bookmark this spot"><svg><use href="#i-mark"/></svg>Bookmark</button>
+    <button id="rSrch"><svg><use href="#i-search"/></svg>Search</button>
+    <button id="fontB"><svg><use href="#i-disp"/></svg>Display</button>
+    <span class="sp"></span>
+    <div id="modes" role="group" aria-label="Reading mode">
+      <button data-flow="scroll"><svg><use href="#i-scroll"/></svg>Scroll</button>
+      <button data-flow="page"><svg><use href="#i-pages"/></svg>Pages</button>
+    </div>
+  </nav>
   <div id="ctl">
-    <button id="play" class="pri" aria-label="Auto-scroll">&#9654;</button>
+    <button id="play" aria-label="Start auto-scroll"><svg><use href="#i-play"/></svg></button>
     <button id="wMinus" aria-label="Slower">&minus;</button>
-    <input id="wpmr" type="range" min="60" max="600" step="5" aria-label="Words per minute">
+    <span id="wpmv"></span>
     <button id="wPlus" aria-label="Faster">+</button>
-    <span id="wpmv"></span><span id="meas" class="mut" title="Your actual reading speed this session"></span>
-    <button id="fMinus" aria-label="Smaller text">A&minus;</button>
-    <button id="fPlus" aria-label="Larger text">A+</button>
-    <button id="fontB" aria-label="Font">Aa</button>
+    <div id="eta"><span id="etaMain"></span><span id="etaLeft"></span><span id="meas" title="Your actual reading speed this session"></span></div>
+    <button id="pPrev" aria-label="Previous page"><svg><use href="#i-prev"/></svg></button>
+    <button id="pgNum" title="Go to page"></button>
+    <button id="pNext" aria-label="Next page"><svg><use href="#i-next"/></svg></button>
   </div>
   <div id="toc">
-    <header class="bar"><b>Contents</b><span class="sp"></span><button id="tocClose">Close</button></header>
+    <header class="phead"><b id="rtitle"></b><button id="tocClose" class="x44" aria-label="Close">&#10005;</button></header>
     <div id="tabs"><button data-t="toc" class="on">Contents</button><button data-t="marks">Marks</button><button data-t="srch">Search</button></div>
     <div id="p-toc">
       <div id="tocList"></div>
@@ -214,19 +326,19 @@ h2{font-size:1rem;margin:20px 0 4px}
   </div>
 </section>
 <div id="dim"></div><div id="cd" aria-hidden="true"></div>
-<div id="txt" class="sheet" role="dialog" aria-label="Text and display settings">
-  <div class="srow" id="flowRow"><span>Layout</span><button data-flow="scroll">Scroll</button><button data-flow="page">Pages</button></div>
-  <label class="srow"><span id="fsL">Text size</span><input id="fsR" type="range" min="60" max="240" step="5"><b id="fsV"></b></label>
-  <div class="srow"><span>Font</span><button data-f="0">Book</button><button data-f="1">Serif</button><button data-f="2">Sans</button></div>
-  <label class="srow"><span>Line spacing</span><input id="lhR" type="range" min="1.2" max="2.4" step="0.1"><b id="lhV"></b></label>
-  <label class="srow"><span>Margins</span><input id="mgR" type="range" min="0" max="15" step="1"><b id="mgV"></b></label>
-  <label class="srow"><span>Brightness</span><input id="brR" type="range" min="30" max="100" step="5"><b id="brV"></b></label>
+<div id="txt" role="dialog" aria-label="Display settings">
+  <div class="srow" style="flex-wrap:nowrap"><h2 style="flex:1">Display</h2><button id="txtX" class="x44" style="flex:none" aria-label="Close">&#10005;</button></div>
+  <label><span id="fsL">Text size</span><b id="fsV"></b><input id="fsR" type="range" min="60" max="240" step="5"></label>
+  <label><span>Line spacing</span><b id="lhV"></b><input id="lhR" type="range" min="1.2" max="2.4" step="0.1"></label>
+  <label><span>Margins</span><b id="mgV"></b><input id="mgR" type="range" min="0" max="15" step="1"></label>
+  <label><span>Brightness</span><b id="brV"></b><input id="brR" type="range" min="30" max="100" step="5"></label>
+  <div class="srow"><span>Font</span><button data-f="3">Manrope</button><button data-f="0">Book</button><button data-f="1">Serif</button><button data-f="2">Sans</button></div>
   <div class="srow"><span>Start delay</span><button data-cd="0">Off</button><button data-cd="3">3 s</button><button data-cd="5">5 s</button></div>
-  <div class="srow"><span>Auto-scroll</span><button data-as="classic">Classic</button><button data-as="steady">Steady</button><button data-as="smooth">Smooth</button></div>
+  <div class="srow"><span>Theme</span><button data-th="dark">Dark</button><button data-th="light">Light</button><button data-th="auto">Auto</button></div>
+  <div class="srow"><span>Auto-scroll style</span><button data-as="classic">Classic</button><button data-as="steady">Steady</button><button data-as="smooth">Smooth</button></div>
   <div class="mut" id="txtNote" style="font-size:.8rem"></div>
-  <button id="txtX">Close</button>
 </div>
-<div id="sel" class="sheet" role="dialog" aria-label="Selected text">
+<div id="sel" role="dialog" aria-label="Selected text">
   <div id="selTxt"></div>
   <div class="srow"><button id="selDef" class="pri">Define</button><button id="selAI" style="display:none">Explain in context</button><button id="selHl">Highlight</button><button id="selNote">Note</button><button id="selX">Close</button></div>
   <div id="selOut" style="display:none"></div>
@@ -306,7 +418,7 @@ const DB = (() => {
   };
 })();
 
-let S = { flow: 'scroll', theme: 'dark', wpm: 200, fontPct: 100, zoom: 1, lh: 1.6, mg: 5, br: 100, cd: 3 };
+let S = { flow: 'scroll', theme: 'dark', wpm: 200, fontPct: 100, zoom: 1, lh: 1.6, mg: 5, br: 100, cd: 3, fontIdx: 3 };
 let SAMPLE = null;   // Claude "explain in context" (only exists inside the claude.ai artifact)
 try { window.claude && claude.use && claude.use('sample').then(s => { SAMPLE = s; }).catch(() => {}); } catch (e) {}
 const saveS = () => DB.put('kv', S, 'settings').catch(() => {});
@@ -321,15 +433,18 @@ function effTheme() { return S.theme === 'auto' ? (matchMedia('(prefers-color-sc
 function applyTheme() {
   const t = effTheme(), d = t === 'dark';
   document.documentElement.dataset.theme = t;
-  $('meta[name=theme-color]').content = d ? '#121212' : '#fafafa';
+  $('meta[name=theme-color]').content = cssVar('--rail');
+  $('#bTheme').textContent = 'Theme: ' + S.theme[0].toUpperCase() + S.theme.slice(1);
   if (cur && cur.rend) {
-    cur.rend.themes.override('color', d ? '#d6d6d6' : '#1a1a1a', true);
-    cur.rend.themes.override('background', d ? '#121212' : '#fafafa', true);
+    cur.rend.themes.override('color', cssVar('--fg'), true);
+    cur.rend.themes.override('background', cssVar('--page'), true);
+    cur.rend.getContents().forEach(c => { try { fontDoc(c.document); } catch (e) {} });
   }
 }
+const cssVar = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 function cycleTheme() {
   S.theme = { dark: 'light', light: 'auto', auto: 'dark' }[S.theme] || 'dark';
-  applyTheme(); saveS(); toast('Theme: ' + S.theme);
+  applyTheme(); saveS();
 }
 let toastT;
 function toast(msg) {
@@ -344,7 +459,15 @@ $('#errX').onclick = () => $('#err').classList.remove('on');
 addEventListener('error', e => showErr('Error: ' + (e.message || e.error)));
 addEventListener('unhandledrejection', e => showErr('Error: ' + ((e.reason && e.reason.message) || e.reason)));
 
-function show(id) { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id)); }
+function show(id) { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id)); $('#lrail').hidden = id === 'reader'; $('#more').classList.remove('on'); $('#nMore').setAttribute('aria-expanded', 'false'); syncRail(); }
+/* left menu of the library: which entries are lit */
+let showF = false, showS = false;   // folder chips / search box open
+function syncRail() {
+  const st = $('#stats').classList.contains('on');
+  $('#nLib').classList.toggle('on', !st); $('#bStats').classList.toggle('on', st);
+  $('#nFold').classList.toggle('on', !st && showF); $('#nSrch').classList.toggle('on', !st && showS);
+  $('#fbar').classList.toggle('on', showF); $('#lsearch').classList.toggle('on', showS);
+}
 
 /* ---------- import ---------- */
 async function probeEpub(buf, m) {
@@ -878,45 +1001,30 @@ async function renderLib() {
   MW = await measuredWpm();
   const allBooks = await DB.all('books');
   if (curFolder && !FOLDERS.includes(curFolder)) curFolder = null;
-  await renderFolders(allBooks);
+  await renderFolders(allBooks); await renderKpi();
   const books = allBooks.filter(b => (curFolder === null || (b.folder || '') === curFolder) && (!lq || (b.title + ' ' + (b.author || '')).toLowerCase().includes(lq))).sort((a, b) => (b.last || b.added) - (a.last || a.added));
   const g = $('#grid'); g.innerHTML = '';
   const em = $('#empty');
-  em.innerHTML = lq && allBooks.length ? 'No books match “' + xesc(lq) + '”.' : !allBooks.length ? 'No books yet.<br>Tap <b>+ Add books</b> and pick EPUB or PDF files.' : curFolder === '' ? 'Every book is in a folder.' : 'No books here yet.<br>Tap the folder button on a book to move it in' + (curFolder ? ', or <b>+ Add books</b> while this folder is open.' : '.');
+  em.innerHTML = lq && allBooks.length ? 'No books match “' + xesc(lq) + '”.' : !allBooks.length ? 'No books yet.<br>Tap <b>Add books</b> and pick EPUB or PDF files.' : curFolder === '' ? 'Every book is in a folder.' : 'No books here yet.<br>Tap ⋯ next to a book to move it in' + (curFolder ? ', or <b>Add books</b> while this folder is open.' : '.');
   em.style.display = books.length ? 'none' : 'block';
   for (const b of books) {
-    const d = document.createElement('div'); d.className = 'card'; d.tabIndex = 0;
+    const d = document.createElement('div'); d.className = 'row'; d.tabIndex = 0;
     const cov = document.createElement('div'); cov.className = 'cov';
     if (b.cover) { const im = new Image(); im.alt = ''; im.src = URL.createObjectURL(b.cover); cov.appendChild(im); }
     else cov.textContent = b.title.slice(0, 2).toUpperCase();
     const meta = document.createElement('div'); meta.className = 'meta';
     const t = document.createElement('b'); t.textContent = b.title;
     const a = document.createElement('small'); a.textContent = b.author || b.format.toUpperCase();
-    const st = document.createElement('small');
-    if (b.pct >= 0.98) { st.textContent = '✓ Finished'; st.className = 'fin'; }
-    else if (b.pct > 0.001) st.textContent = Math.round(b.pct * 100) + '% · ' + fmtDur(b.words * (1 - b.pct) / (MW || S.wpm)) + ' left';
-    else st.textContent = b.words.toLocaleString() + ' words';
-    const pr = document.createElement('div'); pr.className = 'prog'; pr.innerHTML = '<i style="width:' + Math.round((b.pct || 0) * 100) + '%"></i>';
-    meta.append(t, a, st, pr);
-    const del = document.createElement('button'); del.className = 'del'; del.textContent = '✕'; del.setAttribute('aria-label', 'Delete ' + b.title);
-    let armed = false, armT;
-    del.onclick = async e => {
-      e.stopPropagation();
-      if (!armed) {   // first tap arms the button, second tap within 3 s deletes
-        armed = true; del.textContent = 'Delete?'; del.style.cssText = 'background:#b3261e;color:#fff;border-color:#b3261e;padding:0 10px;opacity:1';
-        armT = setTimeout(() => { armed = false; del.textContent = '✕'; del.style.cssText = ''; }, 3000);
-        return;
-      }
-      clearTimeout(armT);
-      try { await DB.del('books', b.id); await DB.del('files', b.id); } catch (err) { showErr('Delete failed: ' + ((err && err.message) || err)); }
-      renderLib();
-    };
-    const mvb = document.createElement('button'); mvb.className = 'mvb'; mvb.innerHTML = '&#128193;'; mvb.setAttribute('aria-label', 'Move ' + b.title + ' to a folder');
+    const st = document.createElement('div'); st.className = 'lft';
+    st.textContent = b.pct >= 0.98 ? 'Done' : fmtDur(b.words * (1 - (b.pct || 0)) / (MW || S.wpm)); st.title = b.pct >= 0.98 ? 'Finished' : 'Reading time left';
+    const pr = document.createElement('div'); pr.className = 'prog'; pr.title = Math.round((b.pct || 0) * 100) + '% read'; pr.innerHTML = '<i style="width:' + Math.round((b.pct || 0) * 100) + '%"></i>';
+    if (b.folder && curFolder === null) a.textContent += ' · \u{1F4C1} ' + b.folder;
+    meta.append(t, a);
+    const mvb = document.createElement('button'); mvb.className = 'dots'; mvb.textContent = '⋯'; mvb.setAttribute('aria-label', 'Move, rename or delete ' + b.title);
     mvb.onclick = e => { e.stopPropagation(); openMove(b); };
-    if (b.folder && curFolder === null) { const fl = document.createElement('small'); fl.className = 'fl'; fl.textContent = '\u{1F4C1} ' + b.folder; meta.insertBefore(fl, pr); }
-    d.append(cov, meta, del, mvb);
+    d.append(cov, meta, pr, st, mvb);
     d.onclick = () => openBook(b.id);
-    d.onkeydown = e => { if (e.key === 'Enter') openBook(b.id); };
+    d.onkeydown = e => { if (e.key === 'Enter' && e.target === d) openBook(b.id); };
     g.appendChild(d);
   }
 }
@@ -985,11 +1093,34 @@ function openMove(b) {
   const sv = document.createElement('button'); sv.textContent = 'Save title / author';
   sv.onclick = async () => { b.title = ti.value.trim() || b.title; b.author = au.value.trim(); try { await DB.put('books', b); } catch (e) { showErr('Save failed: ' + ((e && e.message) || e)); } close(); renderLib(); };
   box.append(ti, au, sv);
+  const del = document.createElement('button'); del.textContent = 'Delete this book'; del.style.marginTop = '8px';
+  let armed = false;
+  del.onclick = async () => {
+    if (!armed) {   // first tap arms the button, second tap within 3 s deletes
+      armed = true; del.textContent = 'Tap again to delete'; del.className = 'danger';
+      setTimeout(() => { armed = false; del.textContent = 'Delete this book'; del.className = ''; }, 3000); return;
+    }
+    try { await DB.del('books', b.id); await DB.del('files', b.id); } catch (err) { showErr('Delete failed: ' + ((err && err.message) || err)); }
+    close(); renderLib();
+  };
+  box.appendChild(del);
   const c = document.createElement('button'); c.textContent = 'Close'; c.onclick = close; box.appendChild(c);
   m.appendChild(box); m.onclick = e => { if (e.target === m) close(); };
 }
 
 /* ---------- stats ---------- */
+const dayKey = d => d.toLocaleDateString('en-CA');
+function streakOf(map) {   // days in a row with more than a minute of reading (today may still be empty)
+  let n = 0;
+  for (let i = 0; i < 3660; i++) { const d = new Date(); d.setDate(d.getDate() - i); const r = map[dayKey(d)]; if (r && r.secs > 60) n++; else if (i > 0) break; }
+  return n;
+}
+async function renderKpi() {
+  const map = {}; (await DB.all('stats')).forEach(r => map[r.date] = r);
+  let secs = 0; for (let i = 0; i < 7; i++) { const d = new Date(); d.setDate(d.getDate() - i); const r = map[dayKey(d)]; if (r) secs += r.secs; }
+  const n = streakOf(map);
+  $('#kpi').innerHTML = [[MW ? Math.round(MW) + ' wpm' : '–', 'Actual pace'], [fmtDur(secs / 60), 'Read in 7 days'], [n + (n === 1 ? ' day' : ' days'), 'Streak']].map(k => '<div><b>' + k[0] + '</b><small>' + k[1] + '</small></div>').join('');
+}
 async function renderStats() {
   const all = await DB.all('stats'), books = await DB.all('books');
   const map = {}; all.forEach(r => map[r.date] = r);
@@ -998,14 +1129,14 @@ async function renderStats() {
   const t1 = sum(1), t7 = sum(7), t30 = sum(30);
   const tot = all.reduce((a, r) => ({ w: a.w + r.words, s: a.s + r.secs }), { w: 0, s: 0 });
   const wpm = tot.s >= 600 ? Math.round(tot.w / tot.s * 60) : 0;
-  let streak = 0; { const ds = days(60).reverse(); for (let i = 0; i < ds.length; i++) { const r = map[ds[i].toLocaleDateString('en-CA')]; if (r && r.secs > 60) streak++; else if (i === 0) continue; else break; } }
+  const streak = streakOf(map);
   const fin = books.filter(b => b.pct >= 0.98).length;
   const tile = (l, w, s) => '<div class="tile"><small>' + l + '</small><b>' + Math.round(w).toLocaleString() + '</b> words<br><small>' + fmtDur(s / 60) + ' reading</small></div>';
   const d14 = days(14), max = Math.max(1, ...d14.map(d => (map[d.toLocaleDateString('en-CA')] || { words: 0 }).words));
   const bars = d14.map(d => { const r = map[d.toLocaleDateString('en-CA')]; return '<div title="' + d.toLocaleDateString() + ': ' + Math.round(r ? r.words : 0) + ' words" style="height:' + Math.max(1, (r ? r.words : 0) / max * 100) + '%"></div>'; }).join('');
   const ax = d14.map(d => '<span>' + d.toLocaleDateString(undefined, { weekday: 'narrow' }) + '</span>').join('');
   $('#statsBody').innerHTML =
-    '<div class="tiles">' + tile('Today', t1.w, t1.s) + tile('Last 7 days', t7.w, t7.s) + tile('Last 30 days', t30.w, t30.s) + tile('All time', tot.w, tot.s) + '</div>' +
+    '<h1>Reading stats</h1><div class="tiles">' + tile('Today', t1.w, t1.s) + tile('Last 7 days', t7.w, t7.s) + tile('Last 30 days', t30.w, t30.s) + tile('All time', tot.w, tot.s) + '</div>' +
     '<div class="tiles" style="margin-top:12px"><div class="tile"><small>Avg speed</small><b>' + (wpm || '–') + '</b> wpm</div><div class="tile"><small>Streak</small><b>' + streak + '</b> days</div><div class="tile"><small>Books finished</small><b>' + fin + '</b> / ' + books.length + '</div></div>' +
     '<h2>Words per day (last 14 days)</h2><div class="chart">' + bars + '</div><div class="axis">' + ax + '</div>' +
     '<p class="mut" style="font-size:.85rem">Reading time counts only while the screen is active or auto-scroll runs (idle &gt; 60 s is ignored). Jumps via contents or the scrollbar are not counted as words read.</p>';
@@ -1018,7 +1149,7 @@ async function openBook(id) {
     await libsReady;
     const meta = await DB.get('books', id), file = await DB.get('files', id);
     cur = { meta, pct: meta.pct || 0, n: 0, ready: false, restoring: true };   // restoring: ignore position events until the saved page is back on screen
-    show('reader'); $('#rtitle').textContent = meta.title; $('#ctl').classList.remove('hide'); $('#sb').classList.remove('hide'); $('#rtop').classList.remove('hide');
+    $('#txt').classList.remove('on'); show('reader'); $('#rtitle').textContent = meta.title; setBare(false); syncFlow();
     $('#pgGo').style.display = 'flex'; $('#meas').textContent = ''; $('#srchList').innerHTML = ''; $('#srchIn').value = '';
     setWpmUI();
     const buf = await file.blob.arrayBuffer();
@@ -1035,13 +1166,18 @@ async function openEpub(buf) {
   const book = ePub(buf, { openAs: 'binary' }); cur.book = book;
   const view = $('#view'); view.innerHTML = '';
   const page = S.flow === 'page'; cur.paged = page; view.classList.toggle('paged', page);
-  const rend = book.renderTo(view, page ? { manager: 'default', flow: 'paginated', spread: 'none', width: '100%', height: '100%' } : { manager: 'continuous', flow: 'scrolled', width: '100%', height: '100%' });
+  // the paper: 'roll' is one long strip, 'flip' is a single page on a stack
+  const paper = document.createElement('div'), inner = document.createElement('div');
+  paper.className = 'page ' + (page ? 'flip' : 'roll'); inner.className = 'pgin'; paper.appendChild(inner); view.appendChild(paper); cur.inner = inner;
+  paper.addEventListener('click', clickR); view.onclick = e => { if (e.target === view) clickR(e); };
+  view.onwheel = e => { if (cur && cur.scroller && (e.target === view || e.target === paper)) cur.scroller.scrollTop += e.deltaY; };
+  const rend = book.renderTo(inner, page ? { manager: 'default', flow: 'paginated', spread: 'none', width: '100%', height: '100%' } : { manager: 'continuous', flow: 'scrolled', width: '100%', height: '100%' });
   cur.rend = rend;
-  rend.themes.default(page ? { body: { 'line-height': '1.6' }, 'img': { 'max-width': '100% !important', 'max-height': '90vh !important' } } : { body: { 'padding': '0 5% !important', 'line-height': '1.6' }, 'img': { 'max-width': '100% !important' } });
+  rend.themes.default(page ? { body: { 'line-height': '1.6' }, 'img': { 'max-width': '100% !important', 'max-height': '90vh !important' } } : { body: { 'line-height': '1.6' }, 'img': { 'max-width': '100% !important' } });
   rend.themes.fontSize('100%');   // sizes are applied per element below, so books with their own sizes scale too
-  rend.on('rendered', (sec, view) => { try { scaleDoc(view.contents.document); } catch (e) {} });
+  rend.on('rendered', (sec, view) => { try { scaleDoc(view.contents.document); } catch (e) {} if (!page) watchBreaks(view); });
   rend.themes.override('touch-action', page ? 'none' : 'pan-y', true);
-  rend.hooks.content.register(c => attachGestures(c.document));
+  rend.hooks.content.register(c => { addFontFace(c.document); attachGestures(c.document); });
   rend.on('keydown', e => pageKey(e));
   applyTheme(); applyFont(); applyLayout();
   m.marks = m.marks || []; m.hl = m.hl || [];
@@ -1060,7 +1196,7 @@ async function openEpub(buf) {
     const L = book.locations, has = L.length();
     const pct = has ? L.percentageFromCfi(loc.start.cfi) : cur.pct;
     if (cur.ready) lastAct = Date.now();
-    const ex = { cfi: loc.start.cfi }; if (has) ex.pg = L.locationFromCfi(loc.start.cfi);
+    const ex = { cfi: loc.start.cfi }; if (has && page) { ex.pg = locIndex(book, loc.start.cfi); ex.pv = 2; }
     setProgress(pct, ex);
   });
   rend.on('click', clickR);
@@ -1070,21 +1206,21 @@ async function openEpub(buf) {
     buildToc(flat(nav.toc || []));
   });
   await rend.display(m.cfi || undefined);
-  // make sure we are back on the saved page: if the restore landed elsewhere, jump to the top of that page
+  cur.scroller = page ? null : rend.manager.container;
+  // make sure we are back on the saved page: if the restore landed elsewhere, go to the top of that page
   if (m.pg != null && book.locations.length()) {
     await new Promise(r => setTimeout(r, 800));
     try {
-      const at = cur.lastLoc && cur.lastLoc.start ? book.locations.locationFromCfi(cur.lastLoc.start.cfi) : -1;
-      if (at !== m.pg) await rend.display(book.locations.cfiFromLocation(m.pg));
+      const p = epubPage(), at = p ? p[0] - 1 : -1;
+      if (at < 0 || Math.abs(at - m.pg) > (m.pv === 2 && !page ? 0 : 1)) goPage(clamp(m.pg, 0, book.locations.length() - 1));
     } catch (e) {}
   }
-  cur.scroller = page ? null : rend.manager.container;
 }
 async function openPdf(buf) {
   const m = cur.meta;
   const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buf.slice(0)), isEvalSupported: false }).promise; cur.pdf = pdf;
   const view = $('#view'); view.innerHTML = '';
-  const sc = document.createElement('div'); sc.className = 'pdfscroll'; view.appendChild(sc); cur.scroller = sc; cur.paged = false; view.classList.remove('paged'); attachGestures(sc);
+  const sc = document.createElement('div'); sc.className = 'pdfscroll'; view.appendChild(sc); cur.scroller = sc; cur.paged = S.flow === 'page'; view.classList.toggle('paged', cur.paged); view.onclick = view.onwheel = null; attachGestures(sc);
   cur.sizes = [];
   for (let i = 1; i <= pdf.numPages; i++) {
     if (i % 25 === 0) busy('Preparing pages… ' + i + '/' + pdf.numPages);
@@ -1106,25 +1242,31 @@ async function openPdf(buf) {
   sc.addEventListener('click', clickR);
   cur.meta.marks = cur.meta.marks || []; cur.meta.hl = cur.meta.hl || [];
   pdfToc();
-  let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (cur && cur.pdf) layoutPdf(sc.scrollTop / Math.max(1, sc.scrollHeight)); }, 250); });
+  let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { if (cur && cur.pdf && cur.scroller === sc) relayoutPdf(); }, 250); });
 }
 function layoutPdf(frac) {
   const sc = cur.scroller;
   if (cur.io) cur.io.disconnect();
   sc.innerHTML = '';
-  const W = Math.max(200, (sc.clientWidth - 16) * S.zoom);
+  const narrow = innerWidth <= 600, cw = sc.clientWidth, H = sc.clientHeight, flip = cur.paged;
+  const W = Math.max(200, Math.min(920, cw - (narrow ? 16 : 80)) * S.zoom);
+  // Pages: each page is fitted to the screen in a slot exactly one screen high, so turning = scrolling one slot
+  const top = 24, roomW = cw - (narrow ? 28 : 80), roomH = Math.max(120, $('#reader').clientHeight - parseFloat(cssVar('--barh')) - 12 - top);
   cur.io = new IntersectionObserver(es => es.forEach(en => en.isIntersecting ? renderPage(en.target) : unrenderPage(en.target)), { root: sc, rootMargin: '200% 0px' });
   const frag = document.createDocumentFragment(); cur.els = [];
   cur.sizes.forEach((s, i) => {
     const el = document.createElement('div'); el.className = 'pg'; el.dataset.i = i + 1;
-    el._scale = W / s.w; el.style.width = W + 'px'; el.style.height = (s.h * el._scale) + 'px';
+    el._scale = flip ? Math.min(roomW / s.w, roomH / s.h) : W / s.w; el.style.width = (s.w * el._scale) + 'px'; el.style.height = (s.h * el._scale) + 'px';
+    if (flip) el.style.marginBottom = (H - s.h * el._scale - (i === cur.sizes.length - 1 ? top : 0)) + 'px';
     frag.appendChild(el); cur.els.push(el);
   });
   sc.appendChild(frag);
   cur.offs = cur.els.map(e => e.offsetTop); cur.hts = cur.els.map(e => e.offsetHeight);
+  if (flip) { cur.offs = cur.els.map((e, i) => i * H); cur.hts = cur.els.map(() => H); }
   cur.els.forEach(e => cur.io.observe(e));
   sc.scrollTop = frac * sc.scrollHeight;
 }
+function relayoutPdf() { const pg = pdfPage(), sc = cur.scroller; layoutPdf(sc.scrollTop / Math.max(1, sc.scrollHeight)); if (cur.paged) scrollToPage(pg); }
 async function renderPage(el) {
   if (el._done || !cur || !cur.pdf) return; el._done = 1;
   try {
@@ -1251,7 +1393,12 @@ function markToc() {
 
 /* progress / eta / scrollbar */
 let saveT; const saveSoon = () => { clearTimeout(saveT); saveT = setTimeout(saveNow, 1500); };
-const saveNow = () => { if (cur) DB.put('books', cur.meta).catch(() => {}); };
+/* scrolling EPUB: remember the page the lines say you are on. pv: 2 marks this numbering (older saves could be one page high) */
+function stampPage() {
+  if (!cur || !cur.ready || cur.restoring || cur.paged || cur.meta.format !== 'epub') return;
+  const p = epubPage(); if (p) { cur.meta.pg = p[0] - 1; cur.meta.pv = 2; }
+}
+const saveNow = () => { stampPage(); if (cur) DB.put('books', cur.meta).catch(() => {}); };
 function setProgress(pct, extra) {
   if (!cur || cur.restoring) return;
   cur.pct = clamp(pct || 0, 0, 1);
@@ -1266,19 +1413,49 @@ function updateUI() {
   const th = $('#thumb'), sb = $('#sb');
   if (!dragging) th.style.top = (cur.pct * (sb.clientHeight - th.offsetHeight)) + 'px';
   const rem = cur.meta.words * (1 - cur.pct), w = etaWpm();
-  const done = cur.pct >= 0.98, pg = epubPage();
-  $('#etaMain').textContent = (pg ? 'Page ' + pg[0] + ' of ' + pg[1] + ' · ' : '') + Math.round(cur.pct * 100) + '% · ' + (done ? 'finished' : fmtDur(rem / w) + ' left');
-  $('#etaWpm').textContent = done ? '' : ' @ ' + Math.round(w) + ' wpm';   // hidden on phones: the speed is in the bottom bar
+  const done = cur.pct >= 0.98, pg = pageInfo();
+  $('#etaMain').textContent = Math.round(cur.pct * 100) + '% read';
+  $('#etaLeft').textContent = done ? 'finished' : fmtDur(rem / w) + ' left';
+  $('#pgNum').innerHTML = pg ? '<span>' + pg[0] + '</span> <small>/ ' + pg[1] + '</small>' : '–';
+  $('#pgNum').setAttribute('aria-label', pg ? 'Page ' + pg[0] + ' of ' + pg[1] + '. Go to page' : 'Go to page');
+  $('#pgNo').textContent = pg ? pg[0] + ' / ' + pg[1] : Math.round(cur.pct * 100) + '%';
+}
+/* [current page, total] for either format */
+function pageInfo() {
+  if (!cur) return null;
+  if (cur.meta.format === 'epub') return epubPage();
+  if (!cur.sizes || !cur.offs || !cur.scroller) return null;
+  const sc = cur.scroller, n = cur.sizes.length;
+  return [sc.scrollTop > 0 && sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 2 ? n : pdfPage() + 1, n];
 }
 /* EPUB page numbers: the book is cut into fixed-size pages (about 1,500 characters each, the same ones
    epub.js builds the progress bar from), so the numbers don't change when you change the text size. */
+/* index of the page a position is on. epub.js rounds a position in the middle of a page up to the next one. */
+function locIndex(book, cfi) {
+  const L = book.locations; let k = L.locationFromCfi(cfi);
+  try { if (k > 0 && (k >= L.length() || new ePub.CFI().compare(cfi, L.cfiFromLocation(k)) < 0)) k--; } catch (e) {}
+  return k;
+}
 function epubPage() {
-  if (!cur || cur.meta.format !== 'epub' || !cur.book || !cur.meta.cfi || !cur.book.locations.length()) return null;
-  return [Math.max(1, cur.book.locations.locationFromCfi(cur.meta.cfi) + 1), cur.book.locations.length()];
+  if (!cur || cur.meta.format !== 'epub' || !cur.book || !cur.book.locations.length()) return null;
+  const n = cur.book.locations.length();
+  if (!cur.paged && cur.scroller) {   // scrolling: epub.js only knows the paragraph, so read the page off the lines
+    const top = cur.scroller.getBoundingClientRect().top + 6; let k = -1;
+    cur.scroller.querySelectorAll('.brkl').forEach(l => { if (l.getBoundingClientRect().top <= top) k = Math.max(k, +l.dataset.i); });
+    const vs = cur.rend.manager.views, last = vs && vs.last && vs.last(), sc = cur.scroller;
+    if (last && !last.section.next() && sc.scrollTop > 0 && sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 2) return [n, n];
+    if (k >= 0) return [k + 1, n];
+  }
+  const cfi = cur.meta.cfi || (cur.lastLoc && cur.lastLoc.start && cur.lastLoc.start.cfi);
+  return [cfi ? clamp(locIndex(cur.book, cfi) + 1, 1, n) : 1, n];
 }
 function setWpm(v) { S.wpm = clamp(Math.round(v / 5) * 5, 60, 600); setWpmUI(); updateUI(); saveS(); }
-function setWpmUI() { $('#wpmr').value = S.wpm; $('#wpmv').textContent = S.wpm + ' wpm'; }
-function toggleUI() { const h = $('#ctl').classList.toggle('hide'); $('#sb').classList.toggle('hide', h); $('#rtop').classList.toggle('hide', h); }
+function setWpmUI() { $('#wpmv').innerHTML = S.wpm + ' <small>wpm</small>'; }
+function setBare(b) { $('#reader').classList.toggle('bare', b); if (b) { $('#toc').classList.remove('on'); $('#txt').classList.remove('on'); syncPanels(); } }
+function toggleUI() { setBare(!$('#reader').classList.contains('bare')); }
+function syncPanels() { const t = $('#toc').classList.contains('on'), s = t && $('#p-srch').style.display === 'flex'; $('#rToc').classList.toggle('on', t && !s); $('#rSrch').classList.toggle('on', s); $('#fontB').classList.toggle('on', $('#txt').classList.contains('on')); }
+new MutationObserver(syncPanels).observe($('#toc'), { attributes: true, attributeFilter: ['class'] }); new MutationObserver(syncPanels).observe($('#txt'), { attributes: true, attributeFilter: ['class'] });
+function syncFlow() { document.querySelectorAll('#modes [data-flow]').forEach(b => { const on = b.dataset.flow === S.flow; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }
 
 /* scrollbar drag: grab the handle and slide it (no jump), or tap the track to jump there.
    The book follows while you drag; a bubble shows where you are. */
@@ -1358,9 +1535,9 @@ function pxPerWord() {
   return auto.ppw;
 }
 function toggleAuto(force) {
-  if (cur && cur.paged && (force === undefined ? !auto.on : force)) { toast('Auto-scroll needs the Scroll layout (Aa → Layout)'); return; }
+  if (cur && cur.paged && (force === undefined ? !auto.on : force)) { toast('Auto-scroll needs Scroll, in the left menu'); return; }
   auto.on = force === undefined ? !auto.on : force;
-  $('#play').innerHTML = auto.on ? '&#10074;&#10074;' : '&#9654;';
+  $('#play use').setAttribute('href', auto.on ? '#i-pause' : '#i-play'); $('#play').setAttribute('aria-label', auto.on ? 'Pause auto-scroll' : 'Start auto-scroll');
   if (auto.on) { auto.last = performance.now(); auto.t0 = auto.last + (S.cd || 0) * 1000; auto.pos = null; auto.set = 0; auto.ppwT = 0; auto.acc = 0; auto.nudgeT = 0; auto.fr = 0; auto.frameMs = 0; requestAnimationFrame(stepAuto); }
   else $('#cd').classList.remove('on');
   if (cur) updateUI();
@@ -1439,7 +1616,7 @@ function tick() {
   if (!active) return;
   pend.secs += 2; cur.ss = (cur.ss || 0) + 2;
   if (d > 0 && d < 250) { pend.words += d; cur.sw = (cur.sw || 0) + d; }
-  if (cur.ss >= 30 && cur.sw >= 20) $('#meas').textContent = 'actual ' + Math.round((cur.sw || 0) / cur.ss * 60);
+  if (cur.ss >= 30 && cur.sw >= 20) $('#meas').textContent = 'actual ' + Math.round((cur.sw || 0) / cur.ss * 60) + ' wpm';
   if (++cur.n % 5 === 0) flush();
 }
 async function flush() {
@@ -1452,7 +1629,7 @@ async function flush() {
 }
 async function closeBook() {
   toggleAuto(false); clearInterval(cur.tick);
-  await flush(); await DB.put('books', cur.meta);
+  stampPage(); await flush(); await DB.put('books', cur.meta);
   try { cur.book && cur.book.destroy(); } catch (e) {}
   try { cur.io && cur.io.disconnect(); cur.pdf && cur.pdf.destroy(); } catch (e) {}
   try { wakeLock && wakeLock.release(); } catch (e) {}
@@ -1465,34 +1642,76 @@ addEventListener('pagehide', () => { flush(); saveNow(); });
 ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ev => document.addEventListener(ev, () => { lastAct = Date.now(); if (cur && cur.ready) cur.restoring = false; }, { passive: true }));
 
 /* font / zoom */
-const FONTS = [['Book default', ''], ['Serif', 'Georgia, "Noto Serif", serif'], ['Sans', 'Roboto, system-ui, sans-serif']];
-function applyFont() { if (cur && cur.rend) cur.rend.themes.override('font-family', FONTS[S.fontIdx || 0][1], true); }
+const FONTS = [['Book default', ''], ['Serif', 'Georgia, "Noto Serif", serif'], ['Sans', 'Roboto, system-ui, sans-serif'], ['Manrope', 'Manrope, system-ui, sans-serif']];
+const FACES = [...document.styleSheets[0].cssRules].filter(r => r.type === 5).map(r => r.cssText.replace(/url\("?([^")]+)"?\)/, (m, u) => 'url("' + new URL(u, document.baseURI).href + '")')).join('\n');
+function addFontFace(doc) {   // books live in their own frames, which need the bundled font declared too
+  if (!doc || !doc.head || doc.getElementById('rd-face')) return;
+  const f = doc.createElement('style'); f.id = 'rd-face'; f.textContent = FACES; doc.head.appendChild(f); fontDoc(doc);
+}
+/* a chosen font also replaces fonts the book sets on its own paragraphs ("Book" leaves them alone) */
+function fontDoc(doc) {
+  let s = doc.getElementById('rd-font'); if (!s) { s = doc.createElement('style'); s.id = 'rd-font'; doc.head.appendChild(s); }
+  // margins go in a stylesheet: epub.js keeps rewriting the inline padding of <body>
+  const narrow = innerWidth <= 600, side = (px) => 'calc(' + px + 'px + ' + S.mg + '%) !important';
+  const pad = cur && !cur.paged ? 'html body{padding:0 ' + side(narrow ? 14 : 40).replace(' !important', '') + ' 0 ' + side(narrow ? 6 : 66) + '}' : '';
+  s.textContent = 'a:any-link,a:any-link *{color:' + cssVar('--acc') + ' !important}' + pad + ((S.fontIdx || 0) ? 'body *:not(pre):not(code):not(kbd):not(samp):not(pre *):not(code *){font-family:inherit !important}' : '');
+}
+function applyFont() {
+  if (!cur || !cur.rend) return;
+  cur.rend.themes.override('font-family', FONTS[S.fontIdx || 0][1], true);
+  cur.rend.getContents().forEach(c => { try { fontDoc(c.document); } catch (e) {} });
+  reflow();
+}
+/* Pages layout: a changed font, spacing or margin moves the page breaks, so measure again */
+let reflowT;
+function reflow() { if (!cur || !cur.rend || !cur.paged || !cur.ready) return; clearTimeout(reflowT); reflowT = setTimeout(() => { try { if (cur && cur.rend) cur.rend.resize(); } catch (e) {} }, 80); }
+/* left padding keeps the text clear of the left menu, so nothing has to move when it opens */
 function applyLayout() {
   if (!cur || !cur.rend) return;
-  const t = cur.rend.themes;
+  const t = cur.rend.themes, narrow = innerWidth <= 600;
   t.override('line-height', String(S.lh), true);
-  if (!cur.paged) { t.override('padding-left', S.mg + '%', true); t.override('padding-right', S.mg + '%', true); }
+  if (cur.paged) { cur.inner.style.left = 'calc(' + (narrow ? 0 : 46) + 'px + ' + S.mg + '%)'; cur.inner.style.right = 'calc(' + (narrow ? 0 : 20) + 'px + ' + S.mg + '%)'; reflow(); }
+  else cur.rend.getContents().forEach(c => { try { fontDoc(c.document); } catch (e) {} });
+}
+/* page breaks in a scrolling EPUB. Pages are the fixed 1,500-character ones used for the page count, so a line
+   sits exactly where the number at the bottom changes. Lines are drawn over the chapter, never inside its text. */
+function watchBreaks(v) {
+  if (!cur || v._brk) return; const me = cur; let t; v._brk = true;
+  const run = () => { clearTimeout(t); t = setTimeout(() => { if (cur === me && v.contents) drawBreaks(v); }, 120); };
+  new ResizeObserver(run).observe(v.element); run();
+}
+function drawBreaks(v) {
+  const L = cur.book.locations._locations || [];
+  if (!L.length) return;
+  if (!cur.bySec) { cur.bySec = {}; L.forEach((c, i) => { const p = new ePub.CFI(c).spinePos; (cur.bySec[p] = cur.bySec[p] || []).push(i); }); }
+  v.element.querySelectorAll('.brkl').forEach(x => x.remove());
+  (cur.bySec[v.section.index] || []).forEach((i, k) => {
+    let y = 0;
+    if (k) { try { const r = v.contents.range(L[i]); r.collapse(true); const q = r.getClientRects()[0] || r.startContainer.parentElement.getBoundingClientRect(); y = q.top - 3; } catch (e) { return; } }
+    const d = document.createElement('div'); d.className = 'brkl'; d.dataset.i = i; d.style.top = Math.round(y) + 'px'; d.innerHTML = '<i>' + (i + 1) + '</i>'; v.element.appendChild(d);
+  });
+  updateUI();
 }
 function applyDim() { $('#dim').style.opacity = String((100 - S.br) / 100); }
 function syncTxt() {
   const pdf = cur && cur.meta.format === 'pdf';
   $('#fsL').textContent = pdf ? 'Zoom' : 'Text size';
-  $('#fsR').min = pdf ? 60 : 60; $('#fsR').max = pdf ? 250 : 240; $('#fsR').value = pdf ? Math.round(S.zoom * 100) : S.fontPct; $('#fsV').textContent = $('#fsR').value + '%';
-  $('#flowRow').style.display = pdf ? 'none' : 'flex';
-  document.querySelectorAll('#txt [data-flow]').forEach(b => b.classList.toggle('pri', b.dataset.flow === S.flow));
+  $('#fsR').disabled = !!(pdf && cur.paged); $('#fsR').min = 60; $('#fsR').max = pdf ? 250 : 240; $('#fsR').value = pdf ? Math.round(S.zoom * 100) : S.fontPct; $('#fsV').textContent = $('#fsR').value + '%';
+  document.querySelectorAll('#txt [data-th]').forEach(b => b.classList.toggle('pri', b.dataset.th === S.theme));
   $('#lhR').value = S.lh; $('#lhV').textContent = (+S.lh).toFixed(1);
   $('#mgR').value = S.mg; $('#mgV').textContent = S.mg + '%';
   $('#brR').value = S.br; $('#brV').textContent = S.br + '%';
   document.querySelectorAll('#txt [data-f]').forEach(b => b.classList.toggle('pri', +b.dataset.f === (S.fontIdx || 0)));
   document.querySelectorAll('#txt [data-cd]').forEach(b => b.classList.toggle('pri', +b.dataset.cd === S.cd));
   document.querySelectorAll('#txt [data-as]').forEach(b => b.classList.toggle('pri', b.dataset.as === (S.asMode || 'classic')));
-  $('#txtNote').textContent = cur && cur.meta.format === 'pdf' ? 'Font, line spacing and margins apply to EPUBs only (PDFs keep their page layout). Convert the PDF to EPUB to use them.' : '';
+  $('#txtNote').textContent = cur && cur.meta.format === 'pdf' ? 'Font, line spacing and margins apply to EPUBs only (PDFs keep their page layout). Convert the PDF to EPUB to use them.' + (cur.paged ? ' Zoom works in Scroll; Pages always fits the whole page.' : '') : '';
 }
-$('#fontB').onclick = () => { syncTxt(); $('#sel').classList.remove('on'); $('#txt').classList.toggle('on'); };
+$('#fontB').onclick = () => { syncTxt(); $('#sel').classList.remove('on'); $('#toc').classList.remove('on'); $('#txt').classList.toggle('on'); };
 $('#txtX').onclick = () => $('#txt').classList.remove('on');
 document.querySelectorAll('#txt [data-f]').forEach(b => b.onclick = () => { S.fontIdx = +b.dataset.f; applyFont(); saveS(); syncTxt(); });
 document.querySelectorAll('#txt [data-cd]').forEach(b => b.onclick = () => { S.cd = +b.dataset.cd; saveS(); syncTxt(); });
 document.querySelectorAll('#txt [data-as]').forEach(b => b.onclick = () => { S.asMode = b.dataset.as; saveS(); syncTxt(); toast('Auto-scroll: ' + b.textContent); });
+document.querySelectorAll('#txt [data-th]').forEach(b => b.onclick = () => { S.theme = b.dataset.th; applyTheme(); saveS(); syncTxt(); });
 $('#lhR').oninput = e => { S.lh = +e.target.value; applyLayout(); syncTxt(); saveS(); };
 $('#mgR').oninput = e => { S.mg = +e.target.value; applyLayout(); syncTxt(); saveS(); };
 $('#brR').oninput = e => { S.br = +e.target.value; applyDim(); syncTxt(); saveS(); };
@@ -1501,9 +1720,12 @@ $('#brR').oninput = e => { S.br = +e.target.value; applyDim(); syncTxt(); saveS(
 let SEL = null, selAt = 0;
 function clickR(e) {
   if (Date.now() - selAt < 600) return;   // the tap that made the selection must not toggle the bars
-  if ($('#sel').classList.contains('on') || $('#txt').classList.contains('on')) { hideSel(); $('#txt').classList.remove('on'); return; }
-  if (cur && cur.paged && e && typeof e.clientX === 'number') {   // Pages layout: tap the edges to turn, centre to show/hide bars
-    const c = cur.rend.manager.container, x = (e.clientX - (c.scrollLeft || 0)) / Math.max(1, c.clientWidth);
+  if ($('#sel').classList.contains('on')) { hideSel(); return; }
+  // Pages, menus hidden: tap the edges to turn, the middle to bring the menus back. Menus showing: any tap hides them.
+  if (cur && cur.paged && $('#reader').classList.contains('bare') && e && typeof e.clientX === 'number') {
+    let x = e.clientX;
+    if (e.view && e.view !== window && e.view.frameElement) x += e.view.frameElement.getBoundingClientRect().left;
+    x /= innerWidth;
     if (x < 0.28) return pageGo(-1);
     if (x > 0.72) return pageGo(1);
   }
@@ -1581,11 +1803,14 @@ $('#selAI').onclick = async () => {
 function setTab(t) {
   ['toc', 'marks', 'srch'].forEach(x => { $('#p-' + x).style.display = x === t ? 'flex' : 'none'; });
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  syncPanels();
   if (t === 'marks') renderMarks();
   if (t === 'srch') setTimeout(() => $('#srchIn').focus(), 0);
 }
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => setTab(b.dataset.t));
-$('#rToc').onclick = () => { setTab('toc'); $('#toc').classList.add('on'); const k = markToc(); if (k >= 0) tocBtns[k].scrollIntoView({ block: 'center' }); };
+$('#rSrch').onclick = () => { if ($('#rSrch').classList.contains('on')) { $('#toc').classList.remove('on'); return; } $('#txt').classList.remove('on'); $('#toc').classList.add('on'); setTab('srch'); };
+$('#pgNum').onclick = () => { $('#txt').classList.remove('on'); $('#toc').classList.add('on'); setTab('toc'); $('#pgIn').focus(); $('#pgIn').select(); };
+$('#rToc').onclick = () => { if ($('#rToc').classList.contains('on')) { $('#toc').classList.remove('on'); return; } $('#txt').classList.remove('on'); setTab('toc'); $('#toc').classList.add('on'); const k = markToc(); if (k >= 0) tocBtns[k].scrollIntoView({ block: 'center' }); };
 const gotoMark = x => {
   $('#toc').classList.remove('on');
   if (cur.meta.format === 'pdf') { if (x.page != null) scrollToPage(x.page); } else if (x.cfi) cur.rend.display(x.cfi);
@@ -1593,7 +1818,7 @@ const gotoMark = x => {
 function renderMarks() {
   const box = $('#marksList'), m = cur.meta; box.innerHTML = '';
   const items = [...(m.marks || []).map(x => ({ k: 'bm', x })), ...(m.hl || []).map(x => ({ k: 'hl', x }))].sort((a, b) => (a.x.pct || 0) - (b.x.pct || 0));
-  if (!items.length) { box.innerHTML = '<p class="mut" style="padding:16px">No bookmarks or highlights yet. Tap the bookmark button in the top bar, or select text in an EPUB to highlight it or add a note.</p>'; return; }
+  if (!items.length) { box.innerHTML = '<p class="mut" style="padding:16px">No bookmarks or highlights yet. Tap Bookmark in the left menu, or select text in an EPUB to highlight it or add a note.</p>'; return; }
   items.forEach(({ k, x }) => {
     const row = document.createElement('div'); row.className = 'mrow';
     const go = document.createElement('button'); go.className = 'go';
@@ -1669,19 +1894,19 @@ function setSize(v, quiet) {
   if (v === curSize()) return;
   if (cur.meta.format === 'epub') {
     S.fontPct = v; scaleAllEpub();
-    setTimeout(() => { try { cur.rend.resize(); } catch (e) {} }, 60);
-  } else { S.zoom = v / 100; layoutPdf(cur.scroller.scrollTop / Math.max(1, cur.scroller.scrollHeight)); }
+    reflow();
+  } else if (cur.paged) { if (!quiet) toast('Zoom works in Scroll'); return; }
+  else { S.zoom = v / 100; layoutPdf(cur.scroller.scrollTop / Math.max(1, cur.scroller.scrollHeight)); }
   if (!quiet) toast((cur.meta.format === 'epub' ? 'Text ' : 'Zoom ') + v + '%');
   saveS(); syncTxt();
 }
-function bump(dir) { if (cur) setSize(curSize() + dir * 10); }
 /* touch: pinch = text size / zoom, swipe = turn page (Pages layout) */
 function attachGestures(el) {
   let pin = false, d0 = 1, v0 = 100, k = 1, sx = 0, sy = 0, st = 0, one = false;
   const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1;
   el.addEventListener('touchstart', e => {
     if (e.touches.length === 2 && cur) { pin = true; one = false; d0 = dist(e.touches); v0 = curSize(); k = 1; }
-    if (cur && cur.ready) cur.restoring = false;
+    if (cur && cur.ready) { cur.restoring = false; cur.goal = null; }
     if (e.touches.length === 2 && cur) {} else if (e.touches.length === 1) { one = !pin; sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now(); }
   }, { passive: true });
   el.addEventListener('touchmove', e => {
@@ -1703,16 +1928,41 @@ function attachGestures(el) {
     one = false;
   }, { passive: true });
 }
-function pageGo(dir) { if (cur && cur.rend) { dir > 0 ? cur.rend.next() : cur.rend.prev(); lastAct = Date.now(); } }
+/* next / previous page: a screen in the EPUB Pages layout, otherwise the numbered page */
+function pageGo(dir) {
+  if (!cur || !cur.ready) return;
+  lastAct = Date.now(); cur.restoring = false;
+  if (cur.pdf) { const p = pageInfo(); if (p) scrollToPage(clamp(p[0] - 1 + dir, 0, p[1] - 1)); return; }
+  if (cur.paged) { dir > 0 ? cur.rend.next() : cur.rend.prev(); return; }
+  const p = epubPage(); if (p) goPage(clamp((cur.goal != null ? cur.goal : p[0] - 1) + dir, 0, p[1] - 1));
+}
+/* scrolling EPUB: put the line where page i starts at the top. Chapters loading above can push it away
+   (epub.js then lands short), so check a few times until it stays put. */
+function goPage(i) {
+  const me = cur, cfi = cur.book.locations.cfiFromLocation(i);
+  if (cur.paged) { cur.rend.display(cfi); return; }
+  cur.goal = i;
+  const line = () => $('#view .brkl[data-i="' + i + '"]');
+  const start = cur.scroller; let n = 0, ok = 0;
+  // epub.js can swallow a single scroll event, so ask it to load the next chapter ourselves
+  const more = () => { try { const g = me.rend.manager; g.q.enqueue(() => g.check()); } catch (e) {} };
+  const step = () => {
+    if (cur !== me || me.goal !== i) return;
+    const l = line();
+    if (l) { const d = l.getBoundingClientRect().top - start.getBoundingClientRect().top + 2; if (Math.abs(d) > 1.5) { const was = start.scrollTop; start.scrollTop += d; more(); ok = start.scrollTop === was ? ok + 1 : 0; } else ok++; }
+    if (ok < 2 && ++n < 14) setTimeout(step, 150); else { me.goal = null; updateUI(); }
+  };
+  if (line()) step(); else Promise.resolve(cur.rend.display(cfi)).catch(() => {}).then(() => setTimeout(step, 150));
+}
 function pageKey(e) {
-  if (!cur || !cur.paged || !cur.rend) return;
+  if (!cur || !cur.paged || (e.target && e.target.closest && e.target.closest('input,textarea,button,select'))) return;
   if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') pageGo(1);
   else if (e.key === 'ArrowLeft' || e.key === 'PageUp') pageGo(-1);
 }
 document.addEventListener('keydown', pageKey);
 $('#fsR').oninput = e => setSize(+e.target.value, true);
-document.querySelectorAll('#txt [data-flow]').forEach(b => b.onclick = async () => {
-  if (!cur || cur.meta.format === 'pdf' || S.flow === b.dataset.flow) return;
+document.querySelectorAll('#modes [data-flow]').forEach(b => b.onclick = async () => {
+  if (!cur || !cur.ready || S.flow === b.dataset.flow) return;
   S.flow = b.dataset.flow; saveS(); const id = cur.meta.id;
   await closeBook(); await openBook(id);
 });
@@ -1737,7 +1987,7 @@ function offerSave(blob, name, info) {
   const box = document.createElement('div'); box.className = 'mvbox';
   const h = document.createElement('b'); h.textContent = 'Backup ready';
   const p = document.createElement('div'); p.className = 'mut'; p.textContent = info + ' · ' + fmtMB(blob.size);
-  const tip = document.createElement('small'); tip.className = 'mut'; tip.textContent = 'Keep it somewhere safe, e.g. your Downloads folder, Files, or Google Drive. Restore it with the Restore button.';
+  const tip = document.createElement('small'); tip.className = 'mut'; tip.textContent = 'Keep it somewhere safe, e.g. your Downloads folder, Files, or Google Drive. Restore it with More, Import a backup.';
   const sv = document.createElement('button'); sv.className = 'pri'; sv.textContent = 'Save backup';
   const close = () => m.classList.remove('on');
   sv.onclick = async () => { await saveBlob(blob, name); close(); };
@@ -1764,7 +2014,7 @@ $('#bBak').onclick = async () => {
   } catch (err) { console.error(err); showErr('Backup failed: ' + ((err && err.message) || err) + (err && err.name === 'RangeError' ? ' (library too large for one backup on this device)' : '')); }
 };
 $('#bExp').onclick = async () => {
-  const books = (await DB.all('books')).map(b => ({ id: b.id, title: b.title, author: b.author, pct: b.pct, cfi: b.cfi, frac: b.frac, pg: b.pg, last: b.last, folder: b.folder || '', marks: b.marks, hl: b.hl }));
+  const books = (await DB.all('books')).map(b => ({ id: b.id, title: b.title, author: b.author, pct: b.pct, cfi: b.cfi, frac: b.frac, pg: b.pg, pv: b.pv, last: b.last, folder: b.folder || '', marks: b.marks, hl: b.hl }));
   const data = JSON.stringify({ v: 1, settings: S, folders: FOLDERS, books, stats: await DB.all('stats') });
   saveBlob(new Blob([data], { type: 'application/json' }), 'reader-progress-' + today() + '.json');
 };
@@ -1778,7 +2028,7 @@ function applyProgress(b, ib) {
   if (pct !== undefined) b.pct = pct; if (frac !== undefined) b.frac = frac; if (last !== undefined) b.last = last;
   if (typeof ib.cfi === 'string' && ib.cfi.length < 2000) b.cfi = ib.cfi;
   const pg = rNum(ib.pg, 0, 1e7);
-  if (pg !== undefined) b.pg = Math.round(pg); else if (pct !== undefined) delete b.pg;   // older files have no page: don't keep one that no longer matches
+  if (pg !== undefined) { b.pg = Math.round(pg); b.pv = ib.pv === 2 ? 2 : undefined; } else if (pct !== undefined) delete b.pg;   // older files have no page: don't keep one that no longer matches
   if (typeof ib.folder === 'string' && ib.folder.length < 100) b.folder = ib.folder ? addFolder(ib.folder) : '';
   if (Array.isArray(ib.marks)) b.marks = rArr(ib.marks);
   if (Array.isArray(ib.hl)) b.hl = rArr(ib.hl);
@@ -1846,20 +2096,30 @@ $('#convFile').onchange = async e => {
   }
 };
 $('#file').onchange = e => { const fl = [...e.target.files]; e.target.value = ''; if (fl.length) addFiles(fl); };
-$('#bTheme').onclick = cycleTheme; $('#rTheme').onclick = cycleTheme;
+$('#bTheme').onclick = cycleTheme; 
 $('#bStats').onclick = async () => { await renderStats(); show('stats'); };
-$('#sBack').onclick = () => show('lib');
+$('#nLib').onclick = () => { curFolder = null; lq = ''; $('#lsearch').value = ''; showF = showS = false; show('lib'); renderLib(); };
+$('#nFold').onclick = () => { const st = $('#stats').classList.contains('on'); showF = st || !showF; if (!showF) curFolder = null; show('lib'); renderLib(); };
+$('#nSrch').onclick = () => { const st = $('#stats').classList.contains('on'); showS = st || !showS; if (!showS) { lq = ''; $('#lsearch').value = ''; } show('lib'); renderLib(); if (showS) $('#lsearch').focus(); };
+$('#nMore').onclick = e => { e.stopPropagation(); $('#nMore').setAttribute('aria-expanded', $('#more').classList.toggle('on')); };
+document.addEventListener('click', e => { if (!e.target.closest('#bTheme')) { $('#more').classList.remove('on'); $('#nMore').setAttribute('aria-expanded', 'false'); } });
+$('#pPrev').onclick = () => pageGo(-1); $('#pNext').onclick = () => pageGo(1);
 $('#rBack').onclick = closeBook;
 $('#tocClose').onclick = () => $('#toc').classList.remove('on');
 $('#pgBtn').onclick = () => {
   const n = parseInt($('#pgIn').value, 10); if (!cur || !(n >= 1)) return;
   if (cur.pdf) { $('#toc').classList.remove('on'); scrollToPage(clamp(n, 1, cur.sizes.length) - 1); }
-  else if (cur.book && cur.book.locations.length()) { $('#toc').classList.remove('on'); cur.rend.display(cur.book.locations.cfiFromLocation(clamp(n, 1, cur.book.locations.length()) - 1)); }
+  else if (cur.book && cur.book.locations.length()) { $('#toc').classList.remove('on'); goPage(clamp(n, 1, cur.book.locations.length()) - 1); }
 };
 $('#play').onclick = () => toggleAuto();
-$('#wMinus').onclick = () => setWpm(S.wpm - 10); $('#wPlus').onclick = () => setWpm(S.wpm + 10);
-$('#wpmr').oninput = e => setWpm(+e.target.value);
-$('#fMinus').onclick = () => bump(-1); $('#fPlus').onclick = () => bump(1);
+/* one tap = 5 wpm; hold to keep going */
+[['#wMinus', -5], ['#wPlus', 5]].forEach(([id, d]) => {
+  let t, held = false; const b = $(id), stop = () => { clearInterval(t); clearTimeout(t); };
+  b.addEventListener('pointerdown', () => { held = false; stop(); t = setTimeout(() => { held = true; t = setInterval(() => setWpm(S.wpm + d), 90); }, 450); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, stop));
+  b.addEventListener('contextmenu', e => e.preventDefault());
+  b.onclick = () => { if (!held) setWpm(S.wpm + d); held = false; };
+});
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (S.theme === 'auto') applyTheme(); });
 
 (async () => {
