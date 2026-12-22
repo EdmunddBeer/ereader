@@ -427,7 +427,7 @@ try { window.claude && claude.use && claude.use('sample').then(s => { SAMPLE = s
 const saveS = () => DB.put('kv', S, 'settings').catch(() => {});
 let MW = 0;               // measured wpm (last 14 days)
 let cur = null;           // open book context
-let pend = { words: 0, secs: 0 };
+let pend = { words: 0, secs: 0, pw: 0, ps: 0 };   // pw, ps: words and seconds of the stretches the pace is measured on
 let lastAct = Date.now();
 let wakeLock = null;
 
@@ -1356,7 +1356,7 @@ async function docToEpub(file) {
 async function measuredWpm() {
   const all = await DB.all('stats'), cut = Date.now() - 14 * 864e5;
   let w = 0, s = 0;
-  for (const r of all) if (new Date(r.date).getTime() >= cut) { w += r.words; s += r.secs; }
+  for (const r of all) if (new Date(r.date).getTime() >= cut) { w += r.pw || 0; s += r.ps || 0; }   // days saved by older versions have no pw/ps: their pace was wrong
   const v = s >= 600 ? w / s * 60 : 0;
   return v >= 40 && v <= 1500 ? v : 0;
 }
@@ -1491,7 +1491,7 @@ async function renderStats() {
   const sum = n => days(n).reduce((a, d) => { const r = map[d.toLocaleDateString('en-CA')]; return r ? { w: a.w + r.words, s: a.s + r.secs } : a; }, { w: 0, s: 0 });
   const t1 = sum(1), t7 = sum(7), t30 = sum(30);
   const tot = all.reduce((a, r) => ({ w: a.w + r.words, s: a.s + r.secs }), { w: 0, s: 0 });
-  const wpm = tot.s >= 600 ? Math.round(tot.w / tot.s * 60) : 0;
+  const pw = all.reduce((a, r) => a + (r.pw || 0), 0), ps = all.reduce((a, r) => a + (r.ps || 0), 0), wpm = ps >= 600 ? Math.round(pw / ps * 60) : 0;
   const streak = streakOf(map);
   const fin = books.filter(b => b.pct >= 0.98).length;
   const tile = (l, w, s) => '<div class="tile"><small>' + l + '</small><b>' + Math.round(w).toLocaleString() + '</b> words<br><small>' + fmtDur(s / 60) + ' reading</small></div>';
@@ -1502,7 +1502,7 @@ async function renderStats() {
     '<h1>Reading stats</h1><div class="tiles">' + tile('Today', t1.w, t1.s) + tile('Last 7 days', t7.w, t7.s) + tile('Last 30 days', t30.w, t30.s) + tile('All time', tot.w, tot.s) + '</div>' +
     '<div class="tiles" style="margin-top:12px"><div class="tile"><small>Avg speed</small><b>' + (wpm || '–') + '</b> wpm</div><div class="tile"><small>Streak</small><b>' + streak + '</b> days</div><div class="tile"><small>Books finished</small><b>' + fin + '</b> / ' + books.length + '</div></div>' +
     '<h2>Words per day (last 14 days)</h2><div class="chart">' + bars + '</div><div class="axis">' + ax + '</div>' +
-    '<p class="mut" style="font-size:.85rem">Reading time counts only while the screen is active or auto-scroll runs (idle &gt; 60 s is ignored). Jumps via contents or the scrollbar are not counted as words read.</p>';
+    '<p class="mut" style="font-size:.85rem">Speed is measured from page to page, and shows after 10 minutes of reading. Jumps, skimming, going back and long breaks are left out.</p>';
 }
 
 /* ---------- reader ---------- */
@@ -1891,7 +1891,7 @@ const endDrag = () => {
     const go = () => liveBusy ? setTimeout(go, 50) : cur && cur.rend.display(cur.book.locations.cfiFromPercentage(seekP));
     go();
   }
-  cur.lw = undefined; lastAct = Date.now(); updateUI();
+  cur.pace = null; lastAct = Date.now(); updateUI();
 };
 sb.addEventListener('pointerup', endDrag); sb.addEventListener('pointercancel', endDrag);
 
@@ -1917,7 +1917,7 @@ function pxPerWord() {
 }
 function toggleAuto(force) {
   if (cur && cur.paged && (force === undefined ? !auto.on : force)) { toast('Auto-scroll needs Scroll, in the left menu'); return; }
-  auto.on = force === undefined ? !auto.on : force;
+  { const was = auto.on; auto.on = force === undefined ? !auto.on : force; if (was !== auto.on) paceStop(); }
   $('#play use').setAttribute('href', auto.on ? '#i-pause' : '#i-play'); $('#play').setAttribute('aria-label', auto.on ? 'Pause auto-scroll' : 'Start auto-scroll');
   if (auto.on) { auto.last = performance.now(); auto.t0 = auto.last + (S.cd || 0) * 1000; auto.pos = null; auto.set = 0; auto.ppwT = 0; auto.acc = 0; auto.nudgeT = 0; auto.fr = 0; auto.frameMs = 0; requestAnimationFrame(stepAuto); }
   else $('#cd').classList.remove('on');
@@ -1984,34 +1984,101 @@ function goHome() {
   const h = cur.home; if (!h) return;
   if (cur.meta.format === 'pdf') { if (h.frac != null) cur.scroller.scrollTop = h.frac * cur.scroller.scrollHeight; }
   else if (h.cfi) cur.rend.display(h.cfi);
-  cur.cand = null; cur.lw = undefined; lastAct = Date.now(); $('#backSpot').hidden = true;
+  cur.cand = null; paceStop(); lastAct = Date.now(); $('#backSpot').hidden = true;
 }
 $('#backSpot').onclick = goHome;
+/* ---------- reading pace ----------
+   Words and time are credited together, one stretch at a time. A stretch runs from one page movement to a later one, so a
+   page's words are always paired with the whole time spent on it, however long that is. Stretches that can't be reading
+   (jumps, skimming, going back, a long break) are left out completely: neither their words nor their time counts. */
+const PACE = { min: 40, max: 1200, chunk: 30, settle: 3, run: 20 };
+function paceStart(now, pos, scr) { return { t0: now, p0: pos, tm: now, run: now, pos, scr, lt: now, away: false, wait: true, moved: false }; }   // wait: the page on screen may be half read already, so timing starts at the first page movement
+function paceClose(c, minSecs) {   // credit the stretch up to the last movement and start the next one there
+  const s = (c.tm - c.t0) / 1000, w = c.pos - c.p0, v = s > 0 ? w / s * 60 : 0;
+  c.t0 = c.tm; c.p0 = c.pos;
+  return s >= minSecs && v >= PACE.min && v <= PACE.max ? { w, s } : null;
+}
+/* one look at the book. pos: words before the top of the screen, scr: words on the screen, touch: time of the last touch */
+function paceStep(c, now, pos, scr, touch, playing) {
+  const dt = (now - c.lt) / 1000, d = pos - c.pos, big = Math.max(60, 1.5 * Math.max(scr, c.scr)), limit = clamp(scr / 80 * 60, 60, 900);   // a full screen at a slow 80 wpm
+  let got = null, on = true; c.lt = now; c.scr = scr;
+  if (dt > 30 || Math.abs(d) > big) { got = paceClose(c, 10); Object.assign(c, paceStart(now, pos, scr)); return { got, secs: 0, active: dt <= 30 }; }   // asleep, or jumped elsewhere
+  if (Math.abs(d) > 0.5) {
+    if (now - c.tm > PACE.settle * 1000) c.run = now;
+    if (c.away) { c.away = false; c.wait = true; c.run = now; }   // first movement after a break: start afresh
+    c.pos = pos; c.tm = now;
+    if (c.wait) { c.t0 = now; c.p0 = pos; c.moved = true; }
+  } else if (!playing && now - c.tm > limit * 1000) { if (!c.away) { got = paceClose(c, 10); c.away = true; } on = now - touch < 60000; }
+  if (c.wait) { if (c.moved && (now - c.tm >= PACE.settle * 1000 || now - c.run >= PACE.run * 1000)) c.wait = c.moved = false; }
+  else if (c.tm - c.t0 >= PACE.chunk * 1000 && (now - c.tm >= PACE.settle * 1000 || now - c.run >= PACE.run * 1000)) got = paceClose(c, PACE.chunk) || got;
+  return { got, secs: on ? dt : 0, active: on };
+}
+/* where the top of the screen is, counted in words, and how many words fit on the screen */
+function wordPos() {
+  const m = cur.meta;
+  if (m.format === 'pdf') {
+    if (!m.words || !cur.offs) return null;
+    const i = pdfPage(), sc = cur.scroller;
+    return { pos: pdfPct() * m.words, scr: cur.paged ? m.pageWords[i] || 0 : m.words * sc.clientHeight / Math.max(1, sc.scrollHeight) };
+  }
+  const cw = m.chapterWords || [], box = cur.rend.manager.container.getBoundingClientRect(), pg = cur.paged;
+  for (const v of cur.rend.manager.views._views) {
+    const r = v.element.getBoundingClientRect(), a = pg ? box.left - r.left : box.top - r.top, len = pg ? r.width : r.height;
+    if (!(len > 0) || a < -1 || a >= len || !v.contents) continue;
+    const i = v.section.index, W = docWords(v.contents.document), k = W.total ? (cw[i] || 0) / W.total : 0; let before = 0; for (let q = 0; q < i; q++) before += cw[q] || 0;
+    const f = v.contents.document.defaultView.frameElement.getBoundingClientRect(), from = pg ? box.left - f.left : box.top - f.top;
+    const x = wordsBefore(W, from, pg), y = wordsBefore(W, from + (pg ? box.width : box.height), pg);
+    return { pos: before + x * k, scr: (y - x) * k };
+  }
+  return null;
+}
+/* the text pieces of a chapter with a running word count, so that pictures and charts don't count as words */
+const DOCW = new WeakMap();
+function docWords(doc) {
+  let W = DOCW.get(doc); if (W) return W;
+  W = { list: [], total: 0 }; const w = doc.createTreeWalker(doc.body, 4), r = doc.createRange(); let n;
+  while ((n = w.nextNode())) { const k = wc(n.data); if (!k) continue; r.selectNodeContents(n); if (!r.getClientRects().length) continue; W.list.push({ n, k, before: W.total }); W.total += k; }
+  DOCW.set(doc, W); return W;
+}
+function wordsBefore(W, edge, sideways) {   // edge: a line across the chapter (scroll) or a page's left side (pages)
+  const share = x => {   // how much of this piece lies before the edge
+    const r = x.n.ownerDocument.createRange(); r.selectNodeContents(x.n); let all = 0, done = 0;
+    for (const q of r.getClientRects()) { const A = q.width * q.height; all += A; if (sideways ? q.left + q.width / 2 < edge : q.bottom <= edge) done += A; else if (!sideways && q.top < edge && q.height) done += A * (edge - q.top) / q.height; }
+    return all ? done / all : 0;
+  };
+  let lo = 0, hi = W.list.length;   // first piece that isn't completely before the edge
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (share(W.list[mid]) >= 0.999) lo = mid + 1; else hi = mid; }
+  const x = W.list[lo]; return x ? x.before + x.k * share(x) : W.total;
+}
+function credit(g) {
+  if (!g) return;
+  pend.words += g.w; pend.pw += g.w; pend.ps += g.s; cur.sw = (cur.sw || 0) + g.w; cur.ss = (cur.ss || 0) + g.s;
+  if (cur.ss >= 60) $('#meas').textContent = 'actual ' + Math.round(cur.sw / cur.ss * 60) + ' wpm';
+}
+function paceStop() { if (cur && cur.pace) credit(paceClose(cur.pace, 10)); if (cur) cur.pace = null; }   // before anything that isn't reading
 function tick() {
-  if (!cur || document.hidden || dragging) return;   // a scroller drag is not reading
-  dwell(auto.on || Date.now() - lastAct < 60000);
-  const w = cur.pct * cur.meta.words;
-  if (cur.lw === undefined) cur.lw = w;
-  const active = auto.on || Date.now() - lastAct < 60000;
-  const d = w - cur.lw; cur.lw = w;
-  if (!active) return;
-  pend.secs += 2; cur.ss = (cur.ss || 0) + 2;
-  if (d > 0 && d < 250) { pend.words += d; cur.sw = (cur.sw || 0) + d; }
-  if (cur.ss >= 30 && cur.sw >= 20) $('#meas').textContent = 'actual ' + Math.round((cur.sw || 0) / cur.ss * 60) + ' wpm';
+  if (!cur) return;
+  if (document.hidden || dragging) { paceStop(); return; }   // a scroller drag is not reading
+  const now = Date.now(); let p = null;
+  if (!cur.restoring && cur.goal == null && !(auto.on && performance.now() < auto.t0)) try { p = wordPos(); } catch (e) {}
+  if (!p) { dwell(false); if (cur.restoring || cur.goal != null) cur.pace = null; return; }
+  if (!cur.pace) { cur.pace = paceStart(now, p.pos, p.scr); dwell(false); return; }
+  const r = paceStep(cur.pace, now, p.pos, p.scr, lastAct, auto.on);
+  dwell(r.active); credit(r.got); pend.secs += r.secs;
   if (++cur.n % 5 === 0) flush();
 }
 async function flush() {
   if (!pend.words && !pend.secs) return;
-  const p = pend; pend = { words: 0, secs: 0 };
+  const p = pend; pend = { words: 0, secs: 0, pw: 0, ps: 0 };
   try {
     const k = today(), r = (await DB.get('stats', k)) || { date: k, words: 0, secs: 0 };
-    r.words += p.words; r.secs += p.secs; await DB.put('stats', r);
-  } catch (e) { pend.words += p.words; pend.secs += p.secs; }
+    r.words += p.words; r.secs += p.secs; r.pw = (r.pw || 0) + p.pw; r.ps = (r.ps || 0) + p.ps; await DB.put('stats', r);
+  } catch (e) { for (const k in p) pend[k] += p[k]; }
 }
 async function closeBook() {
   if (!cur || !cur.ready || cur.closing) return;
   cur.closing = true;
-  toggleAuto(false); clearInterval(cur.tick);
+  toggleAuto(false); clearInterval(cur.tick); paceStop();
   stampPage(); await flush(); await DB.put('books', cur.meta);
   try { cur.book && cur.book.destroy(); } catch (e) {}
   try { cur.io && cur.io.disconnect(); cur.pdf && cur.pdf.destroy(); } catch (e) {}
@@ -2020,8 +2087,8 @@ async function closeBook() {
   show('lib'); renderLib();
 }
 async function acquireWake() { try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {} }
-document.addEventListener('visibilitychange', () => { if (document.hidden) { flush(); saveNow(); } else if (cur) acquireWake(); });
-addEventListener('pagehide', () => { flush(); saveNow(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { paceStop(); flush(); saveNow(); } else if (cur) acquireWake(); });
+addEventListener('pagehide', () => { paceStop(); flush(); saveNow(); });
 ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ev => document.addEventListener(ev, () => { lastAct = Date.now(); if (cur && cur.ready) cur.restoring = false; }, { passive: true }));
 
 /* font / zoom */
@@ -2323,7 +2390,11 @@ function pageGo(dir) {
   lastAct = Date.now(); cur.restoring = false;
   if (cur.pdf) { const p = pageInfo(); if (p) { scrollToPage(clamp(p[0] - 1 + dir, 0, p[1] - 1)); updateUI(); } return; }
   cur.tok = null;
-  if (cur.paged) { dir > 0 ? cur.rend.next() : cur.rend.prev(); return; }
+  if (cur.paged) {
+    // epub.js skips a chapter's last page when rounding makes it look a pixel too narrow (some screen widths): take that pixel back first
+    if (dir > 0) try { const m = cur.rend.manager, c = m.container, over = c.scrollLeft + c.offsetWidth + m.layout.delta - c.scrollWidth; if (over > 0 && over < m.layout.delta / 2) c.scrollLeft -= Math.ceil(over); } catch (e) {}
+    dir > 0 ? cur.rend.next() : cur.rend.prev(); return;
+  }
   const p = epubPage(); if (p) goPage(clamp((cur.goal != null ? cur.goal : p[0] - 1) + dir, 0, p[1] - 1));
 }
 /* scrolling EPUB: put the line where page i starts at the top. Chapters loading above can push it away
@@ -2440,8 +2511,10 @@ async function restoreData(d, zip) {
   // stats: keep the larger figure per day, so restoring an older backup never wipes newer reading
   for (const r of rArr(d.stats)) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date) || rNum(r.words, 0, 1e9) === undefined || rNum(r.secs, 0, 1e9) === undefined) continue;
-    const old = await DB.get('stats', r.date);
-    await DB.put('stats', { date: r.date, words: Math.max(r.words, old ? old.words : 0), secs: Math.max(r.secs, old ? old.secs : 0) });
+    const old = await DB.get('stats', r.date) || {}, o = { date: r.date, words: Math.max(r.words, old.words || 0), secs: Math.max(r.secs, old.secs || 0) };
+    const pw = rNum(r.pw, 0, 1e9), ps = rNum(r.ps, 0, 1e9), src = pw !== undefined && ps !== undefined && ps > (old.ps || 0) ? { pw, ps } : old;   // the two belong together
+    if (src.ps) { o.pw = src.pw; o.ps = src.ps; }
+    await DB.put('stats', o);
   }
   (Array.isArray(d.folders) ? d.folders : []).filter(x => typeof x === 'string' && x.length < 100).forEach(addFolder);
   const have = await DB.all('books'); let added = 0, updated = 0, missing = 0;
