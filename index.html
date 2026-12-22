@@ -100,6 +100,8 @@ h1{margin:0;font-size:32px;font-weight:800;letter-spacing:-.02em;line-height:1.2
 .mvbox>*{flex:none}
 .mvrow{display:flex;gap:8px}
 .mvrow input{flex:1}
+.addopt{text-align:left;padding:12px 16px;font-size:17px}
+.addopt small{display:block;margin-top:2px;font-size:14px;font-weight:500;color:var(--mut)}
 .danger{background:#b3261e!important;color:#fff!important}
 /* stats */
 #statsBody{flex:1;overflow:auto;padding:32px 36px;width:100%;max-width:900px}
@@ -256,7 +258,6 @@ h2{font-size:1.1rem;font-weight:800;margin:24px 0 4px}
   <button id="nMore" aria-expanded="false"><svg><use href="#i-more"/></svg>More</button>
 </nav>
 <div id="more">
-  <button id="bConv">Convert PDF to EPUB</button>
   <button id="bTheme">Theme</button>
   <button id="bBak">Export: full backup with books</button>
   <button id="bExp">Export: progress only</button>
@@ -2113,8 +2114,24 @@ $('#impFile').onchange = async e => {
 function showMsg(t) { const m = $('#mv'); m.innerHTML = ''; m.classList.add('on'); const box = document.createElement('div'); box.className = 'mvbox'; const p = document.createElement('div'); p.textContent = t; const c = document.createElement('button'); c.className = 'pri'; c.textContent = 'OK'; c.onclick = () => m.classList.remove('on'); box.append(p, c); m.appendChild(box); }
 
 /* ---------- wiring ---------- */
-$('#bAdd').onclick = () => $('#file').click();
-$('#bConv').onclick = () => $('#convFile').click();
+/* Add books: choose the kind first, because a PDF can be kept as it is or turned into an EPUB */
+$('#bAdd').onclick = () => {
+  const m = $('#mv'); m.innerHTML = ''; m.classList.add('on');
+  const box = document.createElement('div'); box.className = 'mvbox'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Add books');
+  const h = document.createElement('b'); h.textContent = 'Add books'; h.style.fontSize = '19px'; box.appendChild(h);
+  const close = () => { m.classList.remove('on'); $('#bAdd').focus(); };
+  const opt = (label, hint, go) => {
+    const b = document.createElement('button'); b.className = 'addopt'; b.textContent = label;
+    const s = document.createElement('small'); s.textContent = hint; b.appendChild(s);
+    b.onclick = () => { close(); go(); }; box.appendChild(b); return b;
+  };
+  const pick = accept => { $('#file').accept = accept; $('#file').click(); };
+  const first = opt('EPUB', 'Text size, font and margins can be changed', () => pick('.epub,application/epub+zip'));
+  opt('PDF, keep the original pages', 'Best for scans, tables and drawings', () => pick('.pdf,application/pdf'));
+  opt('PDF, convert to EPUB', 'Best for books that are mostly text', () => $('#convFile').click());
+  const c = document.createElement('button'); c.textContent = 'Cancel'; c.onclick = close; box.appendChild(c);
+  m.appendChild(box); m.onclick = e => { if (e.target === m) close(); }; first.focus();
+};
 $('#convFile').onchange = async e => {
   const fl = [...e.target.files]; e.target.value = '';
   for (const f of fl) {
