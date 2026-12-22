@@ -1,4 +1,4 @@
-const V = 'reader-v10';
+const V = 'reader-v11';
 const CDN = [
   'lib/jszip.min.js',
   'lib/epub.min.js',
@@ -7,7 +7,7 @@ const CDN = [
   'lib/manrope-latin.woff2',
   'lib/manrope-latin-ext.woff2'
 ];
-const SHELL = ['./', 'index.html', 'manifest.json', 'icon.svg'];
+const SHELL = ['./', 'index.html', 'manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
   // a failing lib file must not block installation

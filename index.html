@@ -8,14 +8,15 @@
 <title>Reader</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
 /* Manrope is bundled so the app keeps its font offline (the CSP also blocks font CDNs) */
 @font-face{font-family:Manrope;font-weight:200 800;font-display:swap;src:url(lib/manrope-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 @font-face{font-family:Manrope;font-weight:200 800;font-display:swap;src:url(lib/manrope-latin-ext.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
 /* ground = behind the pages, page = the paper, bg = library/panels, rail = left menu, bar = bottom bar */
-:root{--ground:#dde4ea;--page:#fdfefe;--bg:#f3f6f9;--rail:#e4eaf0;--bar:#ffffff;--card:#e9eef3;--sel:#d3dde6;--fg:#1c2a36;--mut:#51626f;--line:#cbd5de;--edge:#a3b3c0;--acc:#9c4100;--onacc:#fff;
+:root{--ground:#dde4ea;--page:#fdfefe;--bg:#f3f6f9;--rail:#e4eaf0;--bar:#ffffff;--card:#e9eef3;--sel:#d3dde6;--fg:#1c2a36;--mut:#51626f;--line:#cbd5de;--edge:#a3b3c0;--old:#8a9cab;--acc:#9c4100;--onacc:#fff;
   --e1:#f4f7f9;--e2:#ebf0f4;--e3:#e2e9ee;--shade:rgba(40,60,80,.28);--railw:104px;--barh:104px;--num:40px}
-[data-theme=dark]{--ground:#0f161d;--page:#1a2530;--bg:#17212b;--rail:#101820;--bar:#1f2c38;--card:#24333f;--sel:#2c3d4b;--fg:#d3dce4;--mut:#a4b3c0;--line:#2b3b49;--edge:#5a7186;--acc:#ff9950;--onacc:#101820;
+[data-theme=dark]{--ground:#0f161d;--page:#1a2530;--bg:#17212b;--rail:#101820;--bar:#1f2c38;--card:#24333f;--sel:#2c3d4b;--fg:#d3dce4;--mut:#a4b3c0;--line:#2b3b49;--edge:#5a7186;--old:#64798c;--acc:#ff9950;--onacc:#101820;
   --e1:#16202a;--e2:#131c25;--e3:#101820;--shade:rgba(0,0,0,.6)}
 @media (max-width:600px){:root{--railw:68px;--barh:76px;--num:32px}}
 @media (max-height:560px){:root{--barh:64px;--num:28px}}
@@ -104,17 +105,77 @@ h1{margin:0;font-size:32px;font-weight:800;letter-spacing:-.02em;line-height:1.2
 .addopt small{display:block;margin-top:2px;font-size:14px;font-weight:500;color:var(--mut)}
 .danger{background:#b3261e!important;color:#fff!important}
 /* stats */
-#statsBody{flex:1;overflow:auto;padding:32px 36px;width:100%;max-width:900px}
-@media (max-width:600px){#statsBody{padding:16px 14px}}
-.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-top:20px}
-.tile{background:var(--bar);border-radius:10px;padding:16px}
-.tile small{color:var(--mut);display:block}
-.tile b{font-size:1.5rem;font-weight:800}
-.chart{display:flex;align-items:flex-end;gap:4px;height:160px;margin:12px 0 4px;border-bottom:1px solid var(--line)}
-.chart div{flex:1;background:var(--acc);border-radius:3px 3px 0 0;min-height:2px;position:relative}
-.axis{display:flex;gap:4px;font-size:.7rem;color:var(--mut)}
-.axis span{flex:1;text-align:center;overflow:hidden}
-h2{font-size:1.1rem;font-weight:800;margin:24px 0 4px}
+#statsBody{flex:1;overflow:auto;padding:32px 36px;width:100%;max-width:1000px}
+#statsBody *{min-width:0}
+#statsBody h2{margin:0}
+.shead{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.sseg{display:flex;gap:4px;padding:4px;background:var(--bar);border-radius:12px}
+.sseg button{background:none;color:var(--mut)}
+.sseg button.on{background:var(--sel);color:var(--acc)}
+.sarr{display:flex;gap:4px}#statsBody .sarr button{min-width:44px;font-size:20px;padding:0}.sarr button:disabled{opacity:.35;cursor:default}
+.sbox{background:var(--bar);border-radius:10px;padding:20px;margin-top:16px}
+.skey{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px;color:var(--mut)}
+.skey i{display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--acc);margin-right:6px;vertical-align:-1px}
+.skey i.o{background:var(--old)}.skey i.l{height:0;background:none;border-radius:0;border-top:2px dashed var(--mut);width:18px;vertical-align:4px}
+/* goals, and rows of figures */
+.sgoals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:20px}
+.sgoals button{background:var(--bar);text-align:left;padding:14px 16px;font-weight:500;display:flex;flex-direction:column}
+.sgoals small,.skp small{display:block;font-size:14px;color:var(--mut)}
+.sgoals b{font-size:19px;font-weight:800;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sgoals .prog{margin:8px 0 6px;width:100%}
+.skp{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--bar);border-radius:10px;margin-top:16px;overflow:hidden}
+.skp>*{padding:16px 18px;text-align:left;background:none;border-radius:0;font-weight:500}
+.skp b{display:block;font-size:23px;font-weight:800;line-height:1.3}
+.skp button.pk{background:var(--sel);box-shadow:inset 0 -3px var(--acc)}
+.skp button:focus-visible{outline-offset:-2px}
+#statsBody .up{color:var(--acc);font-weight:700}
+/* bar chart: every column is a button, dragging across also works */
+.splot{position:relative;margin-top:16px;padding-left:46px;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.sgrid div{position:absolute;left:46px;right:0;border-top:1px solid var(--line);pointer-events:none}
+.sgrid span{position:absolute;right:100%;margin-right:8px;transform:translateY(-50%);font-size:12px;color:var(--mut);white-space:nowrap}
+.sbars{display:flex;position:relative}
+.sbars button{flex:1;background:none;padding:0;min-width:0;border-radius:6px}
+.sbars button:focus-visible{outline-offset:-2px}
+.sbars span{height:200px;display:flex;align-items:flex-end;justify-content:center;gap:2px;border-radius:6px 6px 0 0}
+.sbars i{width:34%;max-width:24px;background:var(--acc);border-radius:4px 4px 0 0}.sbars i.o{background:var(--old)}
+.sbars.one i{width:70%;max-width:40px}.sbars.many span{gap:0}.sbars.many i{border-radius:2px 2px 0 0}.sbars.many:not(.one) i{width:42%}
+.sbars small{display:block;font-size:12px;color:var(--mut);height:30px;padding-top:6px;white-space:nowrap}
+.sbars .pk span{background:var(--sel)}.sbars .pk small{color:var(--fg);font-weight:800}
+.sline{position:absolute;left:46px;right:0;border-top:2px dashed var(--mut);pointer-events:none}
+.srace{display:block;width:100%;height:240px;margin-top:12px;touch-action:pan-y}
+.srace text{font:600 12px Manrope,sans-serif;fill:var(--mut)}.srace rect{fill:transparent;cursor:pointer}
+.sdet{margin-top:14px;padding:14px 16px;background:var(--card);border-radius:10px;display:flex;flex-wrap:wrap;gap:8px 28px;align-items:center}
+.sdet>b{flex:1 1 150px;font-size:17px;font-weight:800}
+.sdet div{font-size:14px;color:var(--mut)}.sdet div b{display:block;font-size:19px;font-weight:800;color:var(--fg)}
+/* calendar */
+.scal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;max-width:620px}
+.scal small{text-align:center;font-size:12px;color:var(--mut)}
+.scal button{padding:0;min-width:0;min-height:0;height:58px;border-radius:6px;font-size:14px;position:relative;isolation:isolate;overflow:hidden}
+.scal button::before,.sheat i::before{content:'';position:absolute;inset:0;background:var(--acc);opacity:var(--o,0);z-index:-1}
+.scal button.hi{color:var(--onacc)}.scal button.pk{outline:3px solid var(--fg);outline-offset:-1px}.scal button:disabled{opacity:.35;cursor:default}
+.scal button.met::after{content:'✓';position:absolute;right:5px;bottom:2px;font-size:12px;font-weight:800}
+.sheat{display:flex;flex-wrap:wrap;align-items:center;gap:4px;font-size:13px;color:var(--mut);margin-top:12px}
+.sheat i{width:22px;height:12px;border-radius:3px;background:var(--card);position:relative;isolation:isolate;overflow:hidden}
+/* books */
+.sbook{display:flex;align-items:center;gap:8px;background:var(--bar);border-radius:10px;margin-top:10px;padding-right:12px}
+.sbook.pk{background:var(--sel)}.sbook.pk .prog{background:var(--bg)}
+.sbook>button:first-child{flex:1;display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:6px 16px;align-items:center;text-align:left;background:none;padding:14px 8px 14px 16px;font-weight:500}
+.sbook .cov{overflow:hidden}
+.sbook b{display:block;font-size:17px;font-weight:700}.sbook small{display:block;font-size:14px;color:var(--mut)}.sbook .r{text-align:right}
+.sbook .prog{display:block;margin-top:8px}
+.sbook.pk .sg{background:var(--bar)}
+.slist div{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}.slist div:last-child{border:0}.slist span{color:var(--mut);white-space:nowrap}
+.mvbox label{display:flex;flex-direction:column;gap:6px;font-size:15px;color:var(--mut)}
+.mvbox select{min-height:44px;padding:0 10px;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:10px;font:inherit;width:100%}
+[data-theme=dark] #mv input[type=date]{color-scheme:dark}
+@media (max-width:700px){
+  #statsBody{padding:16px 14px}
+  .sgoals{grid-template-columns:minmax(0,1fr);gap:8px;margin-top:14px}.sgoals button{padding:10px 14px}.sgoals b{font-size:17px}
+  .skp{grid-template-columns:repeat(2,minmax(0,1fr))}.skp>*{padding:12px}.skp b{font-size:19px}.skp small{font-size:13px}
+  .sbox{padding:14px 12px}.sseg button{padding:8px 11px;font-size:15px}.sdet{gap:8px 18px}.sdet>b{flex-basis:100%}
+  .splot{padding-left:38px}.sgrid div,.sline{left:38px}.scal button{height:42px}
+  .sbook{flex-wrap:wrap;padding:0 12px 12px}.sbook>button:first-child{flex:1 1 100%;padding:12px 0 4px;gap:4px 12px}.sbook .r{grid-column:2/4;text-align:left}.sbook .sg{width:100%}
+}
 /* reader: the page area never changes size, so the text does not move when the menus hide */
 #reader{background:var(--ground)}
 #view{position:absolute;inset:0;overflow:hidden;touch-action:pan-y}
@@ -262,7 +323,7 @@ h2{font-size:1.1rem;font-weight:800;margin:24px 0 4px}
   <button id="bBak">Export: full backup with books</button>
   <button id="bExp">Export: progress only</button>
   <button id="bImp">Import a backup</button>
-  <small class="mut">build 2026-12-22 5B</small>
+  <small class="mut">build 2026-12-22 6A</small>
 </div>
 
 <!-- LIBRARY -->
@@ -377,7 +438,7 @@ const fmtDur = m => { m = Math.max(0, Math.round(m)); return m < 60 ? m + 'm' : 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 /* settings from storage/import: keep only known keys, numbers clamped, strings whitelisted */
-const S_RANGE = { wpm: [20, 1500], fontPct: [50, 300], zoom: [0.3, 5], lh: [1, 3], mg: [0, 30], br: [20, 100], cd: [0, 30], fontIdx: [0, 20] };
+const S_RANGE = { wpm: [20, 1500], fontPct: [50, 300], zoom: [0.3, 5], lh: [1, 3], mg: [0, 30], br: [20, 100], cd: [0, 30], fontIdx: [0, 20], gWords: [0, 200000], gYear: [0, 1000] };   // gWords, gYear: goals, words a day and books a year (0 = none)
 function cleanS(o) {
   const r = {}; if (!o || typeof o !== 'object' || Array.isArray(o)) return r;
   if (o.flow === 'scroll' || o.flow === 'page') r.flow = o.flow;
@@ -1394,6 +1455,7 @@ async function renderLib() {
 
 /* ---------- folders ---------- */
 let lq = '';   // library search text
+let GONE = [];   // finished books that were deleted: { id, title, t }, so they still count for the year
 let FOLDERS = [], curFolder = null, addingF = false, delArm = false;   // curFolder: null = all books, '' = unfiled, else a folder name
 const saveF = () => DB.put('kv', FOLDERS, 'folders').catch(() => {});
 function addFolder(name) {
@@ -1463,7 +1525,7 @@ function openMove(b) {
       armed = true; del.textContent = 'Tap again to delete'; del.className = 'danger';
       setTimeout(() => { armed = false; del.textContent = 'Delete this book'; del.className = ''; }, 3000); return;
     }
-    try { await DB.del('books', b.id); await DB.del('files', b.id); } catch (err) { showErr('Delete failed: ' + ((err && err.message) || err)); }
+    try { if (finAt(b)) { GONE = GONE.filter(g => g.id !== b.id).concat({ id: b.id, title: b.title, t: finAt(b) }); await DB.put('kv', GONE, 'gone'); } await DB.del('books', b.id); await DB.del('files', b.id); } catch (err) { showErr('Delete failed: ' + ((err && err.message) || err)); }
     close(); renderLib();
   };
   box.appendChild(del);
@@ -1484,26 +1546,228 @@ async function renderKpi() {
   const n = streakOf(map);
   $('#kpi').innerHTML = [[MW ? Math.round(MW) + ' wpm' : '–', 'Actual pace'], [fmtDur(secs / 60), 'Read in 7 days'], [n + (n === 1 ? ' day' : ' days'), 'Streak']].map(k => '<div><b>' + k[0] + '</b><small>' + k[1] + '</small></div>').join('');
 }
-async function renderStats() {
-  const all = await DB.all('stats'), books = await DB.all('books');
-  const map = {}; all.forEach(r => map[r.date] = r);
-  const days = n => Array.from({ length: n }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - (n - 1 - i)); return d; });
-  const sum = n => days(n).reduce((a, d) => { const r = map[d.toLocaleDateString('en-CA')]; return r ? { w: a.w + r.words, s: a.s + r.secs } : a; }, { w: 0, s: 0 });
-  const t1 = sum(1), t7 = sum(7), t30 = sum(30);
-  const tot = all.reduce((a, r) => ({ w: a.w + r.words, s: a.s + r.secs }), { w: 0, s: 0 });
-  const pw = all.reduce((a, r) => a + (r.pw || 0), 0), ps = all.reduce((a, r) => a + (r.ps || 0), 0), wpm = ps >= 600 ? Math.round(pw / ps * 60) : 0;
-  const streak = streakOf(map);
-  const fin = books.filter(b => b.pct >= 0.98).length;
-  const tile = (l, w, s) => '<div class="tile"><small>' + l + '</small><b>' + Math.round(w).toLocaleString() + '</b> words<br><small>' + fmtDur(s / 60) + ' reading</small></div>';
-  const d14 = days(14), max = Math.max(1, ...d14.map(d => (map[d.toLocaleDateString('en-CA')] || { words: 0 }).words));
-  const bars = d14.map(d => { const r = map[d.toLocaleDateString('en-CA')]; return '<div title="' + d.toLocaleDateString() + ': ' + Math.round(r ? r.words : 0) + ' words" style="height:' + Math.max(1, (r ? r.words : 0) / max * 100) + '%"></div>'; }).join('');
-  const ax = d14.map(d => '<span>' + d.toLocaleDateString(undefined, { weekday: 'narrow' }) + '</span>').join('');
-  $('#statsBody').innerHTML =
-    '<h1>Reading stats</h1><div class="tiles">' + tile('Today', t1.w, t1.s) + tile('Last 7 days', t7.w, t7.s) + tile('Last 30 days', t30.w, t30.s) + tile('All time', tot.w, tot.s) + '</div>' +
-    '<div class="tiles" style="margin-top:12px"><div class="tile"><small>Avg speed</small><b>' + (wpm || '–') + '</b> wpm</div><div class="tile"><small>Streak</small><b>' + streak + '</b> days</div><div class="tile"><small>Books finished</small><b>' + fin + '</b> / ' + books.length + '</div></div>' +
-    '<h2>Words per day (last 14 days)</h2><div class="chart">' + bars + '</div><div class="axis">' + ax + '</div>' +
-    '<p class="mut" style="font-size:.85rem">Speed is measured from page to page, and shows after 10 minutes of reading. Jumps, skimming, going back and long breaks are left out.</p>';
+/* one page, three tabs: Trends (week, month or year against the one before), Calendar, Books. Goals sit on top of Trends.
+   ST = the data, SV = what is being looked at; a tap changes SV and draws again from ST. */
+let ST = null;
+const SV = { tab: 't', r: 'w', off: 0, k: 's', add: false, sel: null, wd: null, mo: 0, day: null, book: null, bsel: 13 };
+const addD = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n), keyD = k => { const p = k.split('-'); return new Date(+p[0], p[1] - 1, +p[2]); };
+const gapD = (a, b) => Math.round((b - a) / 864e5);   // whole days from a to b
+const fD = (d, o) => d.toLocaleDateString(undefined, o), dLong = d => fD(d, { weekday: 'long', day: 'numeric', month: 'long' }), dShort = d => fD(d, d.getFullYear() === ST.now.getFullYear() ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' });
+const nWord = n => Math.round(n).toLocaleString(), fPace = v => v ? Math.round(v) + ' wpm' : '–', plur = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+const MET = { s: ['Time', v => fmtDur(v / 60)], w: ['Words', nWord], p: ['Pace', fPace] };
+const finAt = b => b.done || (b.pct >= 0.98 && b.last) || 0;   // books finished before finish dates were kept: the last time they were open
+function sumR(a, b) {   // totals from day a up to (not including) day b
+  const o = { s: 0, w: 0, pw: 0, ps: 0, n: 0 };
+  for (let d = a; d < b; d = addD(d, 1)) { const r = ST.map[dayKey(d)]; if (r) { o.s += r.secs; o.w += r.words; o.pw += r.pw || 0; o.ps += r.ps || 0; if (r.secs > 60) o.n++; } }
+  o.p = o.ps >= 300 ? o.pw / o.ps * 60 : 0; return o;
 }
+async function renderStats() {
+  const all = await DB.all('stats'), n = new Date(); MW = await measuredWpm();
+  ST = { map: {}, books: await DB.all('books'), now: new Date(n.getFullYear(), n.getMonth(), n.getDate()), pace: MW || S.wpm };
+  all.forEach(r => ST.map[r.date] = r);
+  const ks = all.filter(r => r.secs > 0 && keyD(r.date) <= ST.now).map(r => r.date).sort(); ST.first = ks.length ? keyD(ks[0]) : ST.now;
+  drawStats();
+}
+function drawStats() {
+  const seg = (act, list, v) => '<div class="sseg">' + list.map(x => '<button data-a="' + act + '" data-v="' + x[0] + '"' + (x[0] === v ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>' + x[1] + '</button>').join('') + '</div>';
+  $('#statsBody').innerHTML = '<div class="shead"><h1>Reading stats</h1>' + seg('tab', [['t', 'Trends'], ['c', 'Calendar'], ['b', 'Books']], SV.tab) + '</div>' + { t: tabTrends, c: tabCal, b: tabBooks }[SV.tab](seg);
+  if (SV.tab === 'b') document.querySelectorAll('#statsBody .cov').forEach(c => { const b = ST.books.find(x => x.id === c.dataset.id); if (b && b.cover) { const im = new Image(); im.alt = ''; im.src = coverUrl(b); c.textContent = ''; c.appendChild(im); } });
+  drawRace();
+}
+const COVU = new Map();
+function coverUrl(b) { if (!COVU.has(b.id)) COVU.set(b.id, URL.createObjectURL(b.cover)); return COVU.get(b.id); }
+
+/* ----- pieces shared by the tabs ----- */
+const arrows = (act, back, fwd) => '<div class="sarr"><button data-a="' + act + '" data-v="1" aria-label="Earlier"' + (back ? '' : ' disabled') + '>‹</button><button data-a="' + act + '" data-v="-1" aria-label="Later"' + (fwd ? '' : ' disabled') + '>›</button></div>';
+const cells = (t, c) => '<b>' + t + '</b>' + c.map(x => '<div><b>' + x[1] + '</b>' + x[0] + '</div>').join('');
+const change = (a, b) => { if (!b) return '<small>nothing earlier</small>'; const p = Math.round((a / b - 1) * 100); return '<small' + (p > 0 ? ' class="up"' : '') + '>' + (p > 0 ? '▲ ' + p + '%' : p < 0 ? '▼ ' + -p + '%' : 'same') + '</small>'; };
+const signed = (a, b, f) => f(a) === f(b) ? 'same' : (a > b ? '+' : '−') + f(Math.abs(a - b));
+const bar = f => '<div class="prog"><i style="width:' + clamp(f * 100, 0, 100) + '%"></i></div>';
+function scale(max, k) { const l = k === 's' ? [60, 300, 600, 900, 1800, 3600, 7200, 10800, 18000, 36000, 54000, 72000, 108000, 180000] : [10, 25, 50, 100, 200, 500, 1e3, 2e3, 2500, 5e3, 1e4, 2e4, 25e3, 5e4, 1e5, 2e5, 5e5, 1e6]; return l.find(x => x * 4 >= max) || max / 4; }
+const tickL = (v, k) => k === 's' ? (v >= 3600 ? +(v / 3600).toFixed(1) + 'h' : Math.round(v / 60) + 'm') : v >= 1e6 ? +(v / 1e6).toFixed(1) + 'M' : v >= 1e3 ? +(v / 1e3).toFixed(1) + 'k' : Math.round(v);
+/* rows: { l: label, t: full name, a: value, b: value of the period before (left out when there is none) } */
+function barChart(act, rows, k, sel, goal) {
+  const st = scale(Math.max(1, goal || 0, ...rows.map(r => Math.max(r.a, r.b || 0))), k), top = st * 4, two = rows.some(r => r.b !== undefined), f = MET[k][1];
+  const col = (v, c) => '<i class="' + c + '" style="height:' + (v ? Math.max(1, v / top * 100) : 0) + '%"></i>';
+  return '<div class="splot"><div class="sgrid">' + [0, 1, 2, 3, 4].map(i => '<div style="top:' + (200 - i * 50) + 'px"><span>' + tickL(st * i, k) + '</span></div>').join('') + '</div><div class="sbars' + (two ? '' : ' one') + (rows.length > 14 ? ' many' : '') + '">' +
+    rows.map((r, i) => '<button data-a="' + act + '" data-v="' + i + '"' + (i === sel ? ' class="pk"' : '') + ' aria-label="' + r.t + ': ' + f(r.a) + (two ? ', before: ' + f(r.b || 0) : '') + '"><span>' + (two ? col(r.b || 0, 'o') : '') + col(r.a, '') + '</span><small>' + r.l + '</small></button>').join('') + '</div>' +
+    (goal ? '<div class="sline" style="top:' + (200 - goal / top * 200) + 'px"></div>' : '') + '</div>';
+}
+
+/* ----- Trends ----- */
+function period() {
+  const n = ST.now, o = SV.off, y = n.getFullYear(), m = n.getMonth(); let a, e, pa, pe, name, before, rows = [];
+  if (SV.r === 'w') { a = addD(n, -((n.getDay() + 6) % 7) - 7 * o); e = addD(a, 7); pa = addD(a, -7); pe = a; name = o ? dShort(a) + ' – ' + dShort(addD(a, 6)) : 'This week'; before = o ? 'the week before' : 'last week'; }
+  else if (SV.r === 'm') { a = new Date(y, m - o, 1); e = new Date(y, m - o + 1, 1); pa = new Date(y, m - o - 1, 1); pe = a; name = o ? fD(a, { month: 'long', year: 'numeric' }) : 'This month'; before = o ? 'the month before' : 'last month'; }
+  else { a = new Date(y - o, 0, 1); e = new Date(y - o + 1, 0, 1); pa = new Date(y - o - 1, 0, 1); pe = a; name = o ? String(y - o) : 'This year'; before = o ? String(y - o - 1) : 'last year'; }
+  if (SV.r === 'y') for (let i = 0; i < 12; i++) { const s = new Date(y - o, i, 1), q = new Date(y - o - 1, i, 1); rows.push({ l: fD(s, { month: 'narrow' }), t: fD(s, { month: 'long', year: 'numeric' }), bt: fD(q, { month: 'long', year: 'numeric' }), later: s > n, x: sumR(s, new Date(y - o, i + 1, 1)), z: sumR(q, new Date(y - o - 1, i + 1, 1)) }); }
+  else for (let i = 0, d = a; d < e; d = addD(a, ++i)) { const q = addD(pa, i), has = q < pe; rows.push({ l: SV.r === 'w' ? fD(d, { weekday: 'short' }) : i % 5 ? '' : String(i + 1), t: dLong(d), bt: has ? dShort(q) : '', later: d > n, x: sumR(d, addD(d, 1)), z: has ? sumR(q, addD(q, 1)) : sumR(q, q) }); }
+  // an unfinished period is compared with the same part of the one before
+  let cut = pe; if (!o) { cut = SV.r === 'y' ? new Date(y - 1, m, n.getDate() + 1) : addD(pa, gapD(a, n) + 1); if (cut > pe) cut = pe; }
+  return { a, name, before, rows, tot: sumR(a, e), was: sumR(pa, cut), full: sumR(pa, pe), days: o ? gapD(a, e) : gapD(a, n) + 1 };
+}
+function trendSel(P) { if (SV.sel === null || SV.sel >= P.rows.length) { SV.sel = P.rows.length - 1; while (SV.sel > 0 && P.rows[SV.sel].later) SV.sel--; } return SV.sel; }
+function trendDet(P) {
+  const i = trendSel(P), r = P.rows[i], k = SV.k, f = MET[k][1];
+  if (SV.add && k !== 'p') { let a = 0, b = 0; for (let j = 0; j <= i; j++) { a += P.rows[j].x[k]; b += P.rows[j].z[k]; } return cells(r.t, [['so far', r.later ? 'to come' : f(a)], [P.before + ' by then', f(b)]].concat(r.later ? [] : [['difference', signed(a, b, f)], [SV.r === 'y' ? 'that month' : 'that day', f(r.x[k])]])); }
+  if (r.later) return cells(r.t, [[r.bt || 'before', r.bt ? f(r.z[k]) : '–']]);
+  return cells(r.t, [['time', MET.s[1](r.x.s)], ['words', nWord(r.x.w)], ['pace', fPace(r.x.p)]].concat(r.bt ? [[r.bt, f(r.z[k])]].concat(k === 'p' && !(r.x.p && r.z.p) ? [] : [['difference', signed(r.x[k], r.z[k], f)]]) : []));
+}
+function weekdays() {   // average per weekday over the last 8 weeks, today left out because it isn't over
+  let a = addD(ST.now, -56); if (a < ST.first) a = ST.first; const len = gapD(a, ST.now); if (len < 14) return null;
+  const k = SV.k === 'w' ? 'w' : 's', o = Array.from({ length: 7 }, () => ({ s: 0, w: 0, c: 0 }));
+  for (let i = 0; i < len; i++) { const d = addD(a, i), q = o[(d.getDay() + 6) % 7], r = ST.map[dayKey(d)]; q.c++; if (r) { q.s += r.secs; q.w += r.words; } }
+  const rows = o.map((q, i) => ({ l: fD(new Date(2024, 0, 1 + i), { weekday: 'short' }), t: fD(new Date(2024, 0, 1 + i), { weekday: 'long' }), s: q.s / q.c, w: q.w / q.c, a: q[k] / q.c }));
+  const best = rows.reduce((p, r, i) => r.a > rows[p].a ? i : p, 0); return rows[best].a ? { k, rows, best, len } : null;
+}
+const wdDet = (W, i) => cells(W.rows[i].t + ', on average', [['time', MET.s[1](W.rows[i].s)], ['words', nWord(W.rows[i].w)]]);
+function tabTrends(seg) {
+  const P = period(), k = SV.k, add = SV.add && k !== 'p', f = MET[k][1], sel = trendSel(P), W = weekdays(), map = ST.map;
+  let bestDay = null, all = { s: 0, w: 0 }, run = 0, best = 0;
+  for (let d = ST.first; d <= ST.now; d = addD(d, 1)) { const r = map[dayKey(d)]; if (r && r.secs > 60) best = Math.max(best, ++run); else run = 0; if (r) { all.s += r.secs; all.w += r.words; if (!bestDay || r.secs > bestDay.secs) bestDay = r; } }
+  const kp = (key, label, v, a, b, g) => '<button data-a="k" data-v="' + key + '"' + (key === k ? ' class="pk" aria-pressed="true"' : ' aria-pressed="false"') + '><small>' + label + '</small><b>' + v + '</b>' + change(a, b) + (b ? '<small>was ' + g(b) + '</small>' : '') + '</button>';
+  const goal = k === 'w' && SV.r !== 'y' && !add ? S.gWords || 0 : 0, short = P.full[k] - P.tot[k];
+  return goalCards() +
+    '<div class="shead" style="margin-top:20px">' + seg('r', [['w', 'Week'], ['m', 'Month'], ['y', 'Year']], SV.r) + '<b>' + P.name + '</b>' + arrows('off', P.a > ST.first, SV.off > 0) + '</div>' +
+    '<div class="skp">' + kp('s', 'Time', MET.s[1](P.tot.s), P.tot.s, P.was.s, MET.s[1]) + kp('w', 'Words', nWord(P.tot.w), P.tot.w, P.was.w, nWord) + kp('p', 'Pace', fPace(P.tot.p), P.tot.p, P.was.p, fPace) + '<div><small>Days read</small><b>' + P.tot.n + ' of ' + P.days + '</b>' + change(P.tot.n, P.was.n) + (P.was.n ? '<small>was ' + P.was.n + '</small>' : '') + '</div></div>' +
+    '<p class="mut" style="font-size:14px;margin:8px 0 0">Compared with ' + P.before + (SV.off ? '' : ' up to the same day') + '. Tap a figure to chart it.</p>' +
+    '<div class="sbox"><div class="shead"><h2>' + MET[k][0] + (add ? ', added up' : SV.r === 'y' ? ' per month' : ' per day') + '</h2>' + (k === 'p' ? '' : seg('add', [['0', SV.r === 'y' ? 'By month' : 'By day'], ['1', 'Added up']], add ? '1' : '0')) + '</div>' +
+    '<div class="skey" style="margin-top:10px"><span><i class="o"></i>' + P.before[0].toUpperCase() + P.before.slice(1) + '</span><span><i></i>' + P.name + '</span>' + (goal ? '<span><i class="l"></i>Goal ' + nWord(goal) + '</span>' : '') + '</div>' +
+    (add ? '<svg class="srace" role="group" aria-label="Running total"></svg>' + (!SV.off && P.full[k] ? '<p class="mut" style="margin:6px 0 0">' + (short > 0 ? f(short) + (k === 'w' ? ' words' : '') + ' more to pass ' + P.before + '’s total of ' + f(P.full[k]) + '.' : 'Already past ' + P.before + '’s total of ' + f(P.full[k]) + '.') + '</p>' : '')
+      : barChart('sel', P.rows.map(r => ({ l: r.l, t: r.t, a: r.x[k], b: r.z[k] })), k, sel, goal)) +
+    '<div class="sdet" id="dSel" aria-live="polite">' + trendDet(P) + '</div></div>' +
+    (W ? '<div class="sbox"><div class="shead"><h2>' + W.rows[W.best].t + ' is your strongest day</h2><span class="mut" style="font-size:14px">Average of the last ' + (W.len >= 56 ? '8 weeks' : W.len + ' days') + '</span></div>' + barChart('wd', W.rows, W.k, SV.wd === null ? W.best : SV.wd) + '<div class="sdet" id="dWd" aria-live="polite">' + wdDet(W, SV.wd === null ? W.best : SV.wd) + '</div></div>' : '') +
+    '<div class="skp"><div><small>Streak</small><b>' + plur(streakOf(map), 'day') + '</b><small>best ' + best + '</small></div><div><small>Longest day</small><b>' + (bestDay ? MET.s[1](bestDay.secs) : '–') + '</b>' + (bestDay ? '<small>' + dShort(keyD(bestDay.date)) + '</small>' : '') + '</div><div><small>All time</small><b>' + MET.s[1](all.s) + '</b><small>since ' + dShort(ST.first) + '</small></div><div><small>All words</small><b>' + nWord(all.w) + '</b></div></div>' +
+    '<p class="mut" style="font-size:.85rem">Pace is measured from page to page, and shows after 5 minutes of reading. Jumps, skimming, going back and long breaks are left out.</p>';
+}
+function drawRace() {
+  const s = $('#statsBody .srace'); if (!s || !s.clientWidth) return;
+  const P = period(), k = SV.k, sel = trendSel(P), A = [], B = []; let a = 0, b = 0;
+  for (const r of P.rows) { if (!r.later) A.push(a += r.x[k]); B.push(b += r.z[k]); }
+  const n = P.rows.length, W = s.clientWidth, H = 240, L = 48, R = 14, st = scale(Math.max(1, a, b), k), X = i => L + 8 + i * (W - L - R - 8) / (n - 1), Y = v => 10 + (H - 36) * (1 - v / st / 4);
+  const path = (v, c, w) => '<path d="' + v.map((q, i) => (i ? 'L' : 'M') + X(i) + ' ' + Y(q)).join('') + '" fill="none" stroke="var(' + c + ')" stroke-width="' + w + '" stroke-linejoin="round"/>', dot = (v, c) => '<circle cx="' + X(sel) + '" cy="' + Y(v) + '" r="5" fill="var(' + c + ')" stroke="var(--bar)" stroke-width="2"/>', cw = (W - L - R) / (n - 1);
+  s.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+  s.innerHTML = [0, 1, 2, 3, 4].map(i => '<path d="M' + L + ' ' + Y(st * i) + 'H' + W + '" stroke="var(--line)"/><text x="' + (L - 8) + '" y="' + (Y(st * i) + 4) + '" text-anchor="end">' + tickL(st * i, k) + '</text>').join('') +
+    '<path d="M' + X(sel) + ' 10V' + Y(0) + '" stroke="var(--mut)"/>' + path(B, '--old', 2) + path(A, '--acc', 3) + dot(B[sel], '--old') + (sel < A.length ? dot(A[sel], '--acc') : '') +
+    P.rows.map((r, i) => (r.l ? '<text x="' + X(i) + '" y="' + (H - 6) + '" text-anchor="middle">' + r.l + '</text>' : '') + '<rect tabindex="0" role="button" aria-label="' + r.t + '" data-a="sel" data-v="' + i + '" x="' + (X(i) - cw / 2) + '" y="0" width="' + cw + '" height="' + H + '"/>').join('');
+}
+
+/* ----- Calendar ----- */
+function calDet(key) {
+  const d = keyD(key), x = sumR(d, addD(d, 1)), y = sumR(addD(d, -7), addD(d, -6)), r = ST.map[key], bk = r && r.b ? Object.keys(r.b).map(id => [ST.books.find(b => b.id === id), r.b[id].s]).filter(q => q[0] && q[1] > 60).sort((p, q) => q[1] - p[1]) : [];
+  return cells(dLong(d), [['time', MET.s[1](x.s)], ['words', nWord(x.w)], ['pace', fPace(x.p)], ['a week earlier', MET.s[1](y.s)], ['difference', signed(x.s, y.s, MET.s[1])]].concat(S.gWords ? [['of the daily goal', Math.round(x.w / S.gWords * 100) + '%']] : [])) +
+    (bk.length ? '<div style="flex:1 1 100%">' + bk.map(q => xesc(q[0].title) + ', ' + MET.s[1](q[1])).join('<br>') + '</div>' : '');
+}
+function tabCal() {
+  const n = ST.now, a = new Date(n.getFullYear(), n.getMonth() - SV.mo, 1), e = new Date(a.getFullYear(), a.getMonth() + 1, 1), k0 = dayKey(a).slice(0, 7);
+  if (!SV.day || SV.day.slice(0, 7) !== k0) SV.day = dayKey(SV.mo ? addD(e, -1) : n);
+  const heat = m => m < 1 ? 0 : m < 15 ? .2 : m < 30 ? .42 : m < 50 ? .7 : 1; let c = '', met = 0;
+  for (let i = 0; i < 7; i++) c += '<small>' + fD(new Date(2024, 0, 1 + i), { weekday: 'short' }) + '</small>';
+  c += '<span></span>'.repeat((a.getDay() + 6) % 7);
+  for (let d = a; d < e; d = addD(d, 1)) {
+    const key = dayKey(d), r = ST.map[key], m = r ? r.secs / 60 : 0, o = heat(m), ok = S.gWords && r && r.words >= S.gWords; if (ok) met++;
+    c += '<button data-a="day" data-v="' + key + '" style="--o:' + o + '" class="' + (o >= .7 ? 'hi ' : '') + (ok ? 'met ' : '') + (key === SV.day ? 'pk' : '') + '"' + (d > n ? ' disabled' : '') + ' aria-label="' + dLong(d) + ': ' + fmtDur(m) + (ok ? ', goal met' : '') + '">' + d.getDate() + '</button>';
+  }
+  const x = sumR(a, e), days = SV.mo ? gapD(a, e) : n.getDate();
+  return '<div class="shead" style="margin-top:20px"><h2>' + fD(a, { month: 'long', year: 'numeric' }) + '</h2>' + arrows('mo', a > ST.first, SV.mo > 0) + '</div><p class="mut" style="margin:4px 0 0">Read on ' + x.n + ' of ' + plur(days, 'day') + ', ' + MET.s[1](x.s) + ' in all' + (S.gWords ? '. Daily goal met on ' + plur(met, 'day') : '') + '.</p>' +
+    '<div class="sbox"><div class="scal">' + c + '</div><div class="sheat">0' + [0, .2, .42, .7, 1].map(o => '<i style="--o:' + o + '"></i>').join('') + '50+ min' + (S.gWords ? '<span style="margin-left:12px">✓ daily goal met</span>' : '') + '</div><div class="sdet" id="dDay" aria-live="polite">' + calDet(SV.day) + '</div></div>';
+}
+
+/* ----- Books ----- */
+const bookSecs = (id, a, b) => { let s = 0; for (let d = a; d < b; d = addD(d, 1)) { const r = ST.map[dayKey(d)], q = r && r.b && r.b[id]; if (q) s += q.s; } return s; };
+/* minutes left, usual minutes a day (this book's own, or all reading while the book has too little of its own), the day that leads to, and what a finish date asks */
+function forecast(b) {
+  const n = ST.now, f = { left: b.words * (1 - (b.pct || 0)) / ST.pace }; if (!b.words) return f;
+  const rate = get => { for (let i = 13; i >= 0; i--) if (get(i) > 0) { let s = 0; for (let j = i; j >= 0; j--) s += get(j); return s / 60 / Math.max(3, i + 1); } return 0; };
+  const own = bookSecs(b.id, addD(n, -13), addD(n, 1)) >= 600;
+  f.own = own; f.day = rate(i => own ? bookSecs(b.id, addD(n, -i), addD(n, 1 - i)) : (ST.map[dayKey(addD(n, -i))] || { secs: 0 }).secs);
+  if (f.day >= 1) f.end = addD(n, Math.min(36500, Math.max(0, Math.ceil(f.left / f.day) - 1)));
+  if (b.due) { f.due = keyD(b.due); f.n = gapD(n, f.due) + 1; if (f.n > 0) f.need = f.left / f.n; }
+  return f;
+}
+function dueText(b, f) {
+  if (f.n <= 0) return 'The date has passed';
+  if (!b.words) return plur(f.n, 'day') + ' left';
+  return fmtDur(Math.ceil(f.need)) + ' a day' + (f.end ? f.end <= f.due ? ', on track' : ', behind' : '');
+}
+const active = () => ST.books.filter(b => (b.pct || 0) < 0.98 && ((b.pct || 0) > 0 || b.due)).sort((a, b) => (a.due || '9').localeCompare(b.due || '9') || (b.last || 0) - (a.last || 0));
+const bookRows = id => Array.from({ length: 14 }, (_, i) => { const d = addD(ST.now, i - 13), r = ST.map[dayKey(d)], q = (r && r.b && r.b[id]) || { s: 0, w: 0 }; return { l: i % 2 ? String(d.getDate()) : '', t: dLong(d), a: q.s, w: q.w, all: r ? r.secs : 0 }; });
+const bookDet = r => cells(r.t, [['this book', MET.s[1](r.a)], ['words', nWord(r.w)], ['all reading', MET.s[1](r.all)]]);
+function finished() { return ST.books.filter(finAt).map(b => ({ id: b.id, title: b.title, t: finAt(b) })).concat(GONE.filter(g => !ST.books.some(b => b.id === g.id))).sort((a, b) => b.t - a.t); }
+const finIn = y => finished().filter(x => new Date(x.t).getFullYear() === y);
+function tabBooks() {
+  const L = active(), y = ST.now.getFullYear(), F = finIn(y), was = finIn(y - 1).length; if (!L.some(b => b.id === SV.book)) SV.book = L.length ? L[0].id : null;
+  const b = L.find(x => x.id === SV.book), rows = b && bookRows(b.id), n = ST.now, w1 = b && bookSecs(b.id, addD(n, -6), addD(n, 1)), w0 = b && bookSecs(b.id, addD(n, -13), addD(n, -6));
+  return '<h2 style="margin-top:20px!important">Reading now</h2>' + (L.length ? '' : '<p class="mut">No books started yet.</p>') + L.map(x => {
+    const f = forecast(x), p = Math.round((x.pct || 0) * 100), due = f.due ? 'Goal ' + dShort(f.due) + ': ' + dueText(x, f) : '';
+    return '<div class="sbook' + (x.id === SV.book ? ' pk' : '') + '"><button data-a="book" data-v="' + x.id + '"><span class="cov" data-id="' + x.id + '">' + xesc(x.title.slice(0, 2).toUpperCase()) + '</span><span><b>' + xesc(x.title) + '</b><small>' + p + '% read' + (due ? '. ' + due : '') + '</small><span class="prog"><i style="width:' + p + '%"></i></span></span><span class="r"><b>' + (f.end ? 'Done by ' + dShort(f.end) : x.words ? fmtDur(f.left) + ' left' : 'No word count') + '</b><small>' + (f.end ? fmtDur(f.left) + ' left, at ' + fmtDur(f.day) + ' a day' + (f.own ? '' : ' (all your reading)') : '') + '</small></span></button><button class="sg" data-a="goal" data-v="book" data-id="' + x.id + '">' + (x.due ? 'Change date' : 'Finish by…') + '</button></div>';
+  }).join('') +
+  (b ? '<div class="sbox"><h2>' + xesc(b.title) + '</h2><p class="mut" style="margin:2px 0 0">' + (w1 || w0 ? MET.s[1](w1) + ' in the last 7 days, ' + MET.s[1](w0) + ' in the 7 before' : 'Time per book is counted from this version on, so this fills up as you read') + '.</p>' + barChart('bsel', rows, 's', SV.bsel) + '<div class="sdet" id="dBook" aria-live="polite">' + bookDet(rows[SV.bsel]) + '</div></div>' : '') +
+  '<div class="sbox"><div class="shead"><h2>Finished in ' + y + ': ' + F.length + (S.gYear ? ' of ' + S.gYear : '') + '</h2><span class="mut" style="font-size:14px">' + was + ' in ' + (y - 1) + '</span></div><div class="slist">' + F.map(x => '<div><b>' + xesc(x.title) + '</b><span>' + dShort(new Date(x.t)) + '</span></div>').join('') + '</div></div>';
+}
+
+/* ----- goals: words a day and books a year are settings, a finish date belongs to its book ----- */
+function goalCards() {
+  const n = ST.now, w = (ST.map[dayKey(n)] || { words: 0 }).words, y = n.getFullYear(), done = finIn(y).length, card = (v, a, b, p, c) => '<button data-a="goal" data-v="' + v + '"><small>' + a + '</small><b>' + b + '</b>' + (p === null ? '' : bar(p)) + '<small>' + c + '</small></button>';
+  const G = S.gWords || 0, Y = S.gYear || 0, len = gapD(new Date(y, 0, 1), new Date(y + 1, 0, 1)), ahead = done - Math.floor(Y * (gapD(new Date(y, 0, 1), n) + 1) / len);
+  const D = ST.books.filter(b => b.due && (b.pct || 0) < 0.98).sort((a, b) => a.due.localeCompare(b.due)), b = D[0];
+  return '<div class="sgoals">' +
+    (G ? card('day', 'Today', nWord(w) + ' of ' + nWord(G) + ' words', w / G, w >= G ? 'Goal reached' : 'About ' + fmtDur(Math.ceil((G - w) / ST.pace)) + ' to go') : card('day', 'Today', nWord(w) + ' words', null, 'Set a daily goal')) +
+    (Y ? card('year', 'Books in ' + y, done + ' of ' + Y, done / Y, done >= Y ? 'Goal reached' : ahead > 0 ? ahead + ' ahead of plan' : ahead < 0 ? -ahead + ' behind plan' : 'On plan') : card('year', 'Books in ' + y, done + ' finished', null, 'Set a goal for the year')) +
+    (b ? card('book', 'Finish by ' + dShort(keyD(b.due)), xesc(b.title), b.pct || 0, dueText(b, forecast(b)) + (D.length > 1 ? ', ' + (D.length - 1) + ' more' : '')) : card('book', 'Finish a book by', 'No date set', null, 'Pick a book and a date')) + '</div>';
+}
+function openGoal(kind, id) {
+  const books = kind === 'book' ? ST.books.filter(b => (b.pct || 0) < 0.98).sort((a, b) => (a.due || '9').localeCompare(b.due || '9') || (b.last || b.added) - (a.last || a.added)) : [];
+  if (kind === 'book' && !books.length) { toast('No unfinished books'); return; }
+  const m = $('#mv'), el = (t, o) => Object.assign(document.createElement(t), o), box = el('div', { className: 'mvbox' }), close = () => m.classList.remove('on');
+  box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Goal'); m.innerHTML = ''; m.classList.add('on');
+  const field = (t, i) => { const l = el('label', { textContent: t }); l.appendChild(i); box.appendChild(l); return i; };
+  box.appendChild(el('b', { textContent: { day: 'Words per day', year: 'Books in ' + ST.now.getFullYear(), book: 'Finish a book by a date' }[kind] }));
+  let pick = null;
+  if (kind === 'book') { pick = field('Book', el('select', {})); books.forEach(b => pick.appendChild(el('option', { value: b.id, textContent: b.title }))); if (id) pick.value = id; }
+  const bk = () => books.find(b => b.id === pick.value), inp = field({ day: 'Words', year: 'Books', book: 'Finish by' }[kind], kind === 'book' ? el('input', { type: 'date', min: dayKey(ST.now), max: '2199-12-31' }) : el('input', { type: 'number', inputMode: 'numeric', min: 1, max: S_RANGE[kind === 'day' ? 'gWords' : 'gYear'][1], step: 1 }));
+  const load = () => { inp.value = kind === 'book' ? bk().due || '' : S[kind === 'day' ? 'gWords' : 'gYear'] || ''; }, tip = el('div', { className: 'mut' }); tip.setAttribute('aria-live', 'polite');
+  const val = () => { if (kind === 'book') return /^\d{4}-\d\d-\d\d$/.test(inp.value) && inp.value >= dayKey(ST.now) && inp.value < '2200' ? inp.value : null; const v = Math.round(+inp.value); return v >= 1 ? Math.min(v, S_RANGE[kind === 'day' ? 'gWords' : 'gYear'][1]) : null; };
+  const save = el('button', { className: 'pri', textContent: 'Save goal' }), rem = el('button', { textContent: 'Remove goal' });
+  const hint = () => {
+    const v = val(); save.disabled = v === null; save.style.opacity = v === null ? .5 : 1; rem.hidden = !(kind === 'book' ? bk().due : S[kind === 'day' ? 'gWords' : 'gYear']);
+    if (kind === 'day') tip.textContent = v ? 'About ' + fmtDur(Math.ceil(v / ST.pace)) + ' a day at ' + Math.round(ST.pace) + ' wpm.' : 'For example 5,000 words, about ' + fmtDur(5000 / ST.pace) + ' at ' + Math.round(ST.pace) + ' wpm.';
+    else if (kind === 'year') { const d = finIn(ST.now.getFullYear()).length; tip.textContent = (v ? 'One book every ' + plur(Math.max(1, Math.round(365 / v)), 'day') + '. ' : '') + d + ' finished so far this year.'; }
+    else { const b = bk(), f = forecast(Object.assign({}, b, { due: v })); tip.textContent = !b.words ? 'This book has no word count, so only the date is kept.' : v ? fmtDur(f.left) + ' left, so ' + fmtDur(Math.ceil(f.need)) + ' a day' + (f.end ? '. At ' + fmtDur(f.day) + ' a day you finish on ' + dShort(f.end) : '') + '.' : fmtDur(f.left) + ' left' + (f.end ? '. At ' + fmtDur(f.day) + ' a day you finish on ' + dShort(f.end) : '') + '.'; }
+  };
+  const put = async v => {
+    try { if (kind === 'book') { const b = bk(); if (v) b.due = v; else delete b.due; await DB.put('books', b); } else { S[kind === 'day' ? 'gWords' : 'gYear'] = v || 0; await DB.put('kv', S, 'settings'); } } catch (e) { showErr('Could not save the goal: ' + ((e && e.message) || e)); }
+    close(); renderStats();
+  };
+  save.onclick = () => { const v = val(); if (v !== null) put(v); }; rem.onclick = () => put(null);
+  inp.oninput = hint; inp.onkeydown = e => { if (e.key === 'Enter') save.onclick(); }; if (pick) pick.onchange = () => { load(); hint(); };
+  const c = el('button', { textContent: 'Cancel', onclick: close });
+  box.append(tip, save, rem, c); m.appendChild(box); m.onclick = e => { if (e.target === m) close(); }; load(); hint(); inp.focus();
+}
+
+/* ----- taps: picking a bar only updates the marks and the figures below, so a finger can slide across ----- */
+function statPick(a, v) {
+  if (a === 'sel') { if (SV.sel === v) return; SV.sel = v; $('#dSel').innerHTML = trendDet(period()); drawRace(); }
+  else if (a === 'wd') { SV.wd = v; $('#dWd').innerHTML = wdDet(weekdays(), v); }
+  else if (a === 'bsel') { SV.bsel = v; $('#dBook').innerHTML = bookDet(bookRows(SV.book)[v]); }
+  document.querySelectorAll('.sbars [data-a=' + a + ']').forEach((b, i) => b.classList.toggle('pk', i === v));
+}
+$('#statsBody').addEventListener('click', e => {
+  const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a, v = b.dataset.v;
+  if (a === 'sel' || a === 'wd' || a === 'bsel') { statPick(a, +v); return; }
+  if (a === 'goal') { openGoal(v, b.dataset.id); return; }
+  if (a === 'day') { SV.day = v; document.querySelectorAll('.scal button').forEach(x => x.classList.toggle('pk', x === b)); $('#dDay').innerHTML = calDet(v); return; }
+  if (a === 'tab') SV.tab = v; else if (a === 'r') { SV.r = v; SV.off = 0; SV.sel = null; } else if (a === 'k') SV.k = v; else if (a === 'add') SV.add = v === '1';
+  else if (a === 'off') { SV.off = Math.max(0, SV.off + +v); SV.sel = null; } else if (a === 'mo') SV.mo = Math.max(0, SV.mo + +v); else if (a === 'book') SV.book = v;
+  drawStats(); const f = document.querySelector('#statsBody [data-a="' + a + '"][data-v="' + v + '"]:not(:disabled)'); if (f) f.focus({ preventScroll: true });
+});
+$('#statsBody').addEventListener('pointermove', e => {
+  if (!e.buttons) return; const g = e.target.closest('.sbars,.srace'); if (!g) return;
+  const all = [...g.querySelectorAll('[data-a]')], i = all.findIndex(x => { const r = x.getBoundingClientRect(); return e.clientX >= r.left && e.clientX < r.right; });
+  if (i >= 0) statPick(g.classList.contains('srace') ? 'sel' : all[i].dataset.a, i);
+});
+$('#statsBody').addEventListener('keydown', e => { if (e.target.tagName === 'rect' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); const v = e.target.dataset.v; statPick('sel', +v); const f = document.querySelector('.srace [data-v="' + v + '"]'); if (f) f.focus(); } });
+if (window.ResizeObserver) new ResizeObserver(drawRace).observe($('#statsBody'));
 
 /* ---------- reader ---------- */
 async function openBook(id) {
@@ -1511,6 +1775,7 @@ async function openBook(id) {
   try {
     await libsReady;
     const meta = await DB.get('books', id), file = await DB.get('files', id);
+    if (meta.pct >= 0.98 && !meta.done && meta.last) meta.done = meta.last;   // finished before finish dates were kept
     cur = { meta, pct: meta.pct || 0, n: 0, ready: false, restoring: true };   // restoring: ignore position events until the saved page is back on screen
     $('#txt').classList.remove('on'); show('reader'); $('#rtitle').textContent = meta.title; setBare(false); syncFlow();
     $('#pgGo').style.display = 'flex'; $('#meas').textContent = ''; $('#srchList').innerHTML = ''; $('#srchIn').value = '';
@@ -1781,6 +2046,7 @@ function setProgress(pct, extra) {
   if (!cur || cur.restoring) return;
   cur.pct = clamp(pct || 0, 0, 1);
   Object.assign(cur.meta, { pct: cur.pct, last: Date.now() }, extra || {});
+  if (cur.pct >= 0.98) cur.meta.done = cur.meta.done || Date.now(); else if (cur.meta.done && Date.now() - cur.meta.done < 864e5) delete cur.meta.done;   // a jump to the end and back is not finishing; reading a finished book again keeps its date
   updateUI(); saveSoon();
   if ($('#toc').classList.contains('on')) markToc();
 }
@@ -2069,10 +2335,12 @@ function tick() {
 }
 async function flush() {
   if (!pend.words && !pend.secs) return;
-  const p = pend; pend = { words: 0, secs: 0, pw: 0, ps: 0 };
+  const p = pend, id = cur && cur.meta.id; pend = { words: 0, secs: 0, pw: 0, ps: 0 };
   try {
     const k = today(), r = (await DB.get('stats', k)) || { date: k, words: 0, secs: 0 };
-    r.words += p.words; r.secs += p.secs; r.pw = (r.pw || 0) + p.pw; r.ps = (r.ps || 0) + p.ps; await DB.put('stats', r);
+    r.words += p.words; r.secs += p.secs; r.pw = (r.pw || 0) + p.pw; r.ps = (r.ps || 0) + p.ps;
+    if (id) { r.b = r.b || {}; const q = r.b[id] = r.b[id] || { w: 0, s: 0 }; q.w += p.words; q.s += p.secs; }   // the same, per book
+    await DB.put('stats', r);
   } catch (e) { for (const k in p) pend[k] += p[k]; }
 }
 async function closeBook() {
@@ -2480,15 +2748,15 @@ $('#bBak').onclick = async () => {
       if (b.cover) { m.coverFile = 'covers/' + b.id + '.jpg'; zip.file(m.coverFile, b.cover, { compression: 'STORE' }); }
       meta.push(m);
     }
-    zip.file('reader-backup.json', JSON.stringify({ v: 2, app: 'reader', made: Date.now(), settings: S, folders: FOLDERS, books: meta, stats: await DB.all('stats') }));
+    zip.file('reader-backup.json', JSON.stringify({ v: 2, app: 'reader', made: Date.now(), settings: S, folders: FOLDERS, gone: GONE, books: meta, stats: await DB.all('stats') }));
     const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/zip', compression: 'DEFLATE' }, md => busy('Building backup… ' + Math.round(md.percent) + '%'));
     unbusy();
     offerSave(blob, 'reader-backup-' + today() + '.zip', books.length + ' book' + (books.length === 1 ? '' : 's'));
   } catch (err) { console.error(err); showErr('Backup failed: ' + ((err && err.message) || err) + (err && err.name === 'RangeError' ? ' (library too large for one backup on this device)' : '')); }
 };
 $('#bExp').onclick = async () => {
-  const books = (await DB.all('books')).map(b => ({ id: b.id, title: b.title, author: b.author, pct: b.pct, cfi: b.cfi, frac: b.frac, pg: b.pg, pv: b.pv, last: b.last, folder: b.folder || '', marks: b.marks, hl: b.hl }));
-  const data = JSON.stringify({ v: 1, settings: S, folders: FOLDERS, books, stats: await DB.all('stats') });
+  const books = (await DB.all('books')).map(b => ({ id: b.id, title: b.title, author: b.author, pct: b.pct, cfi: b.cfi, frac: b.frac, pg: b.pg, pv: b.pv, last: b.last, folder: b.folder || '', done: b.done, due: b.due, marks: b.marks, hl: b.hl }));
+  const data = JSON.stringify({ v: 1, settings: S, folders: FOLDERS, gone: GONE, books, stats: await DB.all('stats') });
   saveBlob(new Blob([data], { type: 'application/json' }), 'reader-progress-' + today() + '.json');
 };
 /* restore helpers: everything from a file is validated, never trusted */
@@ -2503,25 +2771,37 @@ function applyProgress(b, ib) {
   const pg = rNum(ib.pg, 0, 1e7);
   if (pg !== undefined) { b.pg = Math.round(pg); b.pv = ib.pv === 2 ? 2 : undefined; } else if (pct !== undefined) delete b.pg;   // older files have no page: don't keep one that no longer matches
   if (typeof ib.folder === 'string' && ib.folder.length < 100) b.folder = ib.folder ? addFolder(ib.folder) : '';
+  const done = rNum(ib.done, 0, 8.64e15); if (done) b.done = done;
+  if (typeof ib.due === 'string' && /^2[01]\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(ib.due)) b.due = ib.due;
   if (Array.isArray(ib.marks)) b.marks = rArr(ib.marks);
   if (Array.isArray(ib.hl)) b.hl = rArr(ib.hl);
 }
 async function restoreData(d, zip) {
   if (!d || typeof d !== 'object' || Array.isArray(d)) throw new Error('not a Reader backup');
+  const have = await DB.all('books'), list = rArr(d.books), ids = new Map();   // ids: books here under another id than in the file
+  const match = ib => (typeof ib.id === 'string' && have.find(x => x.id === ib.id)) || have.find(x => x.title === ib.title);
+  for (const ib of list) { const b = match(ib); if (b && typeof ib.id === 'string') ids.set(ib.id, b.id); }
   // stats: keep the larger figure per day, so restoring an older backup never wipes newer reading
   for (const r of rArr(d.stats)) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(r.date) || rNum(r.words, 0, 1e9) === undefined || rNum(r.secs, 0, 1e9) === undefined) continue;
     const old = await DB.get('stats', r.date) || {}, o = { date: r.date, words: Math.max(r.words, old.words || 0), secs: Math.max(r.secs, old.secs || 0) };
     const pw = rNum(r.pw, 0, 1e9), ps = rNum(r.ps, 0, 1e9), src = pw !== undefined && ps !== undefined && ps > (old.ps || 0) ? { pw, ps } : old;   // the two belong together
     if (src.ps) { o.pw = src.pw; o.ps = src.ps; }
+    const per = Object.assign({}, old.b);
+    if (r.b && typeof r.b === 'object' && !Array.isArray(r.b)) for (const k of Object.keys(r.b).slice(0, 1000)) {
+      const q = r.b[k], id = ids.get(k) || k, w = q && rNum(q.w, 0, 1e9), s = q && rNum(q.s, 0, 1e9);
+      if (/^[a-z0-9][\w-]{7,63}$/i.test(id) && w !== undefined && s !== undefined && w !== null && s !== null && s > ((per[id] && per[id].s) || 0)) per[id] = { w, s };
+    }
+    if (Object.keys(per).length) o.b = per;
     await DB.put('stats', o);
   }
   (Array.isArray(d.folders) ? d.folders : []).filter(x => typeof x === 'string' && x.length < 100).forEach(addFolder);
-  const have = await DB.all('books'); let added = 0, updated = 0, missing = 0;
-  const list = rArr(d.books);
+  for (const g of rArr(d.gone)) if (typeof g.id === 'string' && /^[\w-]{8,64}$/.test(g.id) && rNum(g.t, 1, 8.64e15) && !GONE.some(x => x.id === g.id)) GONE.push({ id: g.id, title: rStr(g.title, 300) || 'Untitled', t: rNum(g.t, 1, 8.64e15) });
+  await DB.put('kv', GONE, 'gone');
+  let added = 0, updated = 0, missing = 0;
   for (let i = 0; i < list.length; i++) {
     const ib = list[i];
-    const b = (typeof ib.id === 'string' && have.find(x => x.id === ib.id)) || have.find(x => x.title === ib.title);
+    const b = match(ib);
     if (b) { applyProgress(b, ib); await DB.put('books', b); updated++; continue; }
     const fz = zip && typeof ib.file === 'string' && /^books\/[\w-]+\.(epub|pdf)$/.test(ib.file) && zip.file(ib.file);
     if (!fz) { missing++; continue; }
@@ -2622,6 +2902,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if
 (async () => {
   try { const s = await DB.get('kv', 'settings'); if (s) Object.assign(S, cleanS(s)); } catch (e) {}
   try { const f = await DB.get('kv', 'folders'); if (Array.isArray(f)) FOLDERS = f; } catch (e) {}
+  try { const g = await DB.get('kv', 'gone'); if (Array.isArray(g)) GONE = g; } catch (e) {}
   applyTheme(); applyDim();
   await libsReady;
   const miss = []; if (!window.ePub) miss.push('epub.js'); if (!window.pdfjsLib) miss.push('pdf.js'); if (!window.JSZip) miss.push('jszip');
