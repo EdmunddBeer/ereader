@@ -49,7 +49,8 @@ input,textarea{background:var(--card);color:var(--fg);border:1px solid var(--lin
   .rail button{width:62px;font-size:11px}#modes button{width:56px}
   .rail svg{width:22px;height:22px}
 }
-@media (max-height:560px){.rail{padding:4px 0;gap:2px}.rail button,#modes button{height:48px;gap:1px;font-size:11px}.rail svg{width:20px;height:20px}}
+@media (max-height:560px){.rail{padding:4px 0;gap:2px}.rail button,#modes button{height:38px;min-height:38px;gap:5px;font-size:11px;flex-direction:row}.rail button{width:96px}#modes{gap:0;padding:2px}#modes button{width:88px}.rail svg{width:16px;height:16px}}
+@media (max-height:560px) and (max-width:600px){.rail svg{display:none}.rail button,#modes button{width:60px}}
 /* library */
 #libmain{flex:1;overflow:auto;padding:32px 36px}
 .lhead{display:flex;align-items:center;justify-content:space-between;gap:12px}
@@ -456,7 +457,7 @@ function unbusy() { $('#busy').classList.remove('on'); }
 
 function showErr(msg) { $('#errMsg').textContent = msg; $('#err').classList.add('on'); unbusy(); }
 $('#errX').onclick = () => $('#err').classList.remove('on');
-addEventListener('error', e => showErr('Error: ' + (e.message || e.error)));
+addEventListener('error', e => /ResizeObserver loop/.test(e.message) || showErr('Error: ' + (e.message || e.error)));
 addEventListener('unhandledrejection', e => showErr('Error: ' + ((e.reason && e.reason.message) || e.reason)));
 
 function show(id) { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id)); $('#lrail').hidden = id === 'reader'; $('#more').classList.remove('on'); $('#nMore').setAttribute('aria-expanded', 'false'); syncRail(); }
@@ -1170,12 +1171,12 @@ async function openEpub(buf) {
   const paper = document.createElement('div'), inner = document.createElement('div');
   paper.className = 'page ' + (page ? 'flip' : 'roll'); inner.className = 'pgin'; paper.appendChild(inner); view.appendChild(paper); cur.inner = inner;
   paper.addEventListener('click', clickR); view.onclick = e => { if (e.target === view) clickR(e); };
-  view.onwheel = e => { if (cur && cur.scroller && (e.target === view || e.target === paper)) cur.scroller.scrollTop += e.deltaY; };
+  view.onwheel = e => { if (cur) cur.goal = null; if (cur && cur.scroller && (e.target === view || e.target === paper)) cur.scroller.scrollTop += e.deltaY; };
   const rend = book.renderTo(inner, page ? { manager: 'default', flow: 'paginated', spread: 'none', width: '100%', height: '100%' } : { manager: 'continuous', flow: 'scrolled', width: '100%', height: '100%' });
   cur.rend = rend;
   rend.themes.default(page ? { body: { 'line-height': '1.6' }, 'img': { 'max-width': '100% !important', 'max-height': '90vh !important' } } : { body: { 'line-height': '1.6' }, 'img': { 'max-width': '100% !important' } });
   rend.themes.fontSize('100%');   // sizes are applied per element below, so books with their own sizes scale too
-  rend.on('rendered', (sec, view) => { try { scaleDoc(view.contents.document); } catch (e) {} if (!page) watchBreaks(view); });
+  rend.on('rendered', (sec, view) => { try { scaleDoc(view.contents.document); } catch (e) {} if (!page) watchBreaks(view); hlSoon(); });
   rend.themes.override('touch-action', page ? 'none' : 'pan-y', true);
   rend.hooks.content.register(c => { addFontFace(c.document); attachGestures(c.document); });
   rend.on('keydown', e => pageKey(e));
@@ -1264,7 +1265,7 @@ function layoutPdf(frac) {
   cur.offs = cur.els.map(e => e.offsetTop); cur.hts = cur.els.map(e => e.offsetHeight);
   if (flip) { cur.offs = cur.els.map((e, i) => i * H); cur.hts = cur.els.map(() => H); }
   cur.els.forEach(e => cur.io.observe(e));
-  sc.scrollTop = frac * sc.scrollHeight;
+  sc.scrollTop = flip ? clamp(Math.floor(frac * cur.sizes.length + 0.02), 0, cur.sizes.length - 1) * H : frac * sc.scrollHeight;
 }
 function relayoutPdf() { const pg = pdfPage(), sc = cur.scroller; layoutPdf(sc.scrollTop / Math.max(1, sc.scrollHeight)); if (cur.paged) scrollToPage(pg); }
 async function renderPage(el) {
@@ -1289,14 +1290,16 @@ function pdfPct() {
 }
 function pdfSeek(p) {
   const sc = cur.scroller, T = cur.meta.words;
+  if (cur.paged && !T) { scrollToPage(Math.round(p * (cur.offs.length - 1))); return; }
   if (!T) { sc.scrollTop = p * (sc.scrollHeight - sc.clientHeight); return; }
   const tw = p * T; let i = 0;
   while (i < cur.cum.length - 2 && cur.cum[i + 1] <= tw) i++;
+  if (cur.paged) { scrollToPage(i); return; }
   const pw = cur.meta.pageWords[i] || 1;
   sc.scrollTop = cur.offs[i] + cur.hts[i] * clamp((tw - cur.cum[i]) / pw, 0, 1);
 }
 function pdfPage() { const o = cur.offs || [], y = cur.scroller.scrollTop + 5; let i = 0; while (i < o.length - 1 && o[i + 1] <= y) i++; return i; }
-function scrollToPage(i) { if (cur.offs && cur.offs[i] != null) cur.scroller.scrollTop = cur.offs[i]; }
+function scrollToPage(i) { if (cur.offs && cur.offs[i] != null) { cur.scroller.scrollTop = cur.offs[i]; cur.pin = { i, top: cur.scroller.scrollTop }; } }
 async function pdfToc() {
   try {
     const o = await cur.pdf.getOutline(); const out = [];
@@ -1426,6 +1429,7 @@ function pageInfo() {
   if (cur.meta.format === 'epub') return epubPage();
   if (!cur.sizes || !cur.offs || !cur.scroller) return null;
   const sc = cur.scroller, n = cur.sizes.length;
+  if (cur.pin && Math.abs(sc.scrollTop - cur.pin.top) < 2) return [cur.pin.i + 1, n];   // a page you asked for, even if the end of the file stops it reaching the top
   return [sc.scrollTop > 0 && sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 2 ? n : pdfPage() + 1, n];
 }
 /* EPUB page numbers: the book is cut into fixed-size pages (about 1,500 characters each, the same ones
@@ -1440,12 +1444,14 @@ function epubPage() {
   if (!cur || cur.meta.format !== 'epub' || !cur.book || !cur.book.locations.length()) return null;
   const n = cur.book.locations.length();
   if (!cur.paged && cur.scroller) {   // scrolling: epub.js only knows the paragraph, so read the page off the lines
+    if (cur.pin && Math.abs(cur.scroller.scrollTop - cur.pin.top) < 2 && $('#view .brkl[data-i="' + cur.pin.i + '"]')) return [cur.pin.i + 1, n];
     const top = cur.scroller.getBoundingClientRect().top + 6; let k = -1;
     cur.scroller.querySelectorAll('.brkl').forEach(l => { if (l.getBoundingClientRect().top <= top) k = Math.max(k, +l.dataset.i); });
     const vs = cur.rend.manager.views, last = vs && vs.last && vs.last(), sc = cur.scroller;
     if (last && !last.section.next() && sc.scrollTop > 0 && sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 2) return [n, n];
     if (k >= 0) return [k + 1, n];
   }
+  if (cur.paged && cur.pin && cur.lastLoc && cur.lastLoc.start && cur.pin.cfi === cur.lastLoc.start.cfi) return [cur.pin.i + 1, n];
   const cfi = cur.meta.cfi || (cur.lastLoc && cur.lastLoc.start && cur.lastLoc.start.cfi);
   return [cfi ? clamp(locIndex(cur.book, cfi) + 1, 1, n) : 1, n];
 }
@@ -1628,6 +1634,8 @@ async function flush() {
   } catch (e) { pend.words += p.words; pend.secs += p.secs; }
 }
 async function closeBook() {
+  if (!cur || !cur.ready || cur.closing) return;
+  cur.closing = true;
   toggleAuto(false); clearInterval(cur.tick);
   stampPage(); await flush(); await DB.put('books', cur.meta);
   try { cur.book && cur.book.destroy(); } catch (e) {}
@@ -1662,10 +1670,14 @@ function applyFont() {
   cur.rend.getContents().forEach(c => { try { fontDoc(c.document); } catch (e) {} });
   reflow();
 }
+/* highlights are drawn over the text, so redraw them whenever the text may have moved */
+function redrawHl() { try { cur && cur.rend && cur.rend.manager.views._views.forEach(v => v.pane && v.pane.render()); } catch (e) {} }
+function hlSoon() { [60, 400, 1200].forEach(ms => setTimeout(redrawHl, ms)); }
 /* Pages layout: a changed font, spacing or margin moves the page breaks, so measure again */
 let reflowT;
-function reflow() { if (!cur || !cur.rend || !cur.paged || !cur.ready) return; clearTimeout(reflowT); reflowT = setTimeout(() => { try { if (cur && cur.rend) cur.rend.resize(); } catch (e) {} }, 80); }
-/* left padding keeps the text clear of the left menu, so nothing has to move when it opens */
+function reflow() { hlSoon(); if (!cur || !cur.rend || !cur.paged || !cur.ready) return; clearTimeout(reflowT); reflowT = setTimeout(() => { try { if (cur && cur.rend) cur.rend.resize(); } catch (e) {} }, 80); }
+/* On tablets the left padding keeps the text clear of the left menu. Phones are too narrow for that: there the menu
+   covers the start of the lines until you tap it away. Either way the text never moves. */
 function applyLayout() {
   if (!cur || !cur.rend) return;
   const t = cur.rend.themes, narrow = innerWidth <= 600;
@@ -1690,8 +1702,9 @@ function drawBreaks(v) {
     if (k) { try { const r = v.contents.range(L[i]); r.collapse(true); const q = r.getClientRects()[0] || r.startContainer.parentElement.getBoundingClientRect(); y = q.top - 3; } catch (e) { return; } }
     const d = document.createElement('div'); d.className = 'brkl'; d.dataset.i = i; d.style.top = Math.round(y) + 'px'; d.innerHTML = '<i>' + (i + 1) + '</i>'; v.element.appendChild(d);
   });
-  updateUI();
+  updateUI(); redrawHl();
 }
+let rotT; addEventListener('resize', () => { clearTimeout(rotT); rotT = setTimeout(applyLayout, 300); });
 function applyDim() { $('#dim').style.opacity = String((100 - S.br) / 100); }
 function syncTxt() {
   const pdf = cur && cur.meta.format === 'pdf';
@@ -1909,6 +1922,7 @@ function attachGestures(el) {
     if (cur && cur.ready) { cur.restoring = false; cur.goal = null; }
     if (e.touches.length === 2 && cur) {} else if (e.touches.length === 1) { one = !pin; sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now(); }
   }, { passive: true });
+  el.addEventListener('wheel', () => { if (cur) cur.goal = null; }, { passive: true });   // the reader took over: stop aligning
   el.addEventListener('touchmove', e => {
     if (pin && e.touches.length === 2) {
       e.preventDefault(); k = dist(e.touches) / d0;
@@ -1932,7 +1946,8 @@ function attachGestures(el) {
 function pageGo(dir) {
   if (!cur || !cur.ready) return;
   lastAct = Date.now(); cur.restoring = false;
-  if (cur.pdf) { const p = pageInfo(); if (p) scrollToPage(clamp(p[0] - 1 + dir, 0, p[1] - 1)); return; }
+  if (cur.pdf) { const p = pageInfo(); if (p) { scrollToPage(clamp(p[0] - 1 + dir, 0, p[1] - 1)); updateUI(); } return; }
+  cur.tok = null;
   if (cur.paged) { dir > 0 ? cur.rend.next() : cur.rend.prev(); return; }
   const p = epubPage(); if (p) goPage(clamp((cur.goal != null ? cur.goal : p[0] - 1) + dir, 0, p[1] - 1));
 }
@@ -1940,19 +1955,31 @@ function pageGo(dir) {
    (epub.js then lands short), so check a few times until it stays put. */
 function goPage(i) {
   const me = cur, cfi = cur.book.locations.cfiFromLocation(i);
-  if (cur.paged) { cur.rend.display(cfi); return; }
+  if (cur.paged) {   // a fresh chapter is measured again once its text is sized, so check the target is really on screen
+    const tok = cur.tok = {}; let n = 0;
+    const look = () => {
+      if (cur !== me || me.tok !== tok) return;
+      const l = me.lastLoc, on = l && l.start && l.end && locIndex(me.book, l.start.cfi) <= i && locIndex(me.book, l.end.cfi) >= i;
+      if (on && n > 1) { me.pin = { i, cfi: l.start.cfi }; updateUI(); return; }
+      if (++n < 8) Promise.resolve(me.rend.display(cfi)).catch(() => {}).then(() => setTimeout(look, 200));
+    };
+    look(); return;
+  }
   cur.goal = i;
   const line = () => $('#view .brkl[data-i="' + i + '"]');
   const start = cur.scroller; let n = 0, ok = 0;
   // epub.js can swallow a single scroll event, so ask it to load the next chapter ourselves
   const more = () => { try { const g = me.rend.manager; g.q.enqueue(() => g.check()); } catch (e) {} };
+  let busyJ = 0;   // a jump still loading can move things after they look settled
+  const jump = () => { busyJ++; const d = () => busyJ--; me.rend.display(cfi).then(d, d); };
   const step = () => {
     if (cur !== me || me.goal !== i) return;
     const l = line();
-    if (l) { const d = l.getBoundingClientRect().top - start.getBoundingClientRect().top + 2; if (Math.abs(d) > 1.5) { const was = start.scrollTop; start.scrollTop += d; more(); ok = start.scrollTop === was ? ok + 1 : 0; } else ok++; }
-    if (ok < 2 && ++n < 14) setTimeout(step, 150); else { me.goal = null; updateUI(); }
+    if (l) { const d = l.getBoundingClientRect().top - start.getBoundingClientRect().top + 2; if (Math.abs(d) > 1.5) { const was = start.scrollTop; start.scrollTop += d; more(); ok = start.scrollTop === was && !me.rend.manager.views.last().section.next() ? ok + 1 : 0; } else ok++; }
+    else if (n % 8 === 7) jump();   // the jump was lost: ask again
+    if ((ok < 6 || busyJ) && ++n < 60) setTimeout(step, 150); else { me.goal = null; if (line()) me.pin = { i, top: start.scrollTop }; updateUI(); }
   };
-  if (line()) step(); else Promise.resolve(cur.rend.display(cfi)).catch(() => {}).then(() => setTimeout(step, 150));
+  if (line()) step(); else { jump(); setTimeout(step, 300); }
 }
 function pageKey(e) {
   if (!cur || !cur.paged || (e.target && e.target.closest && e.target.closest('input,textarea,button,select'))) return;
@@ -1962,7 +1989,7 @@ function pageKey(e) {
 document.addEventListener('keydown', pageKey);
 $('#fsR').oninput = e => setSize(+e.target.value, true);
 document.querySelectorAll('#modes [data-flow]').forEach(b => b.onclick = async () => {
-  if (!cur || !cur.ready || S.flow === b.dataset.flow) return;
+  if (!cur || !cur.ready || cur.closing || S.flow === b.dataset.flow) return;
   S.flow = b.dataset.flow; saveS(); const id = cur.meta.id;
   await closeBook(); await openBook(id);
 });
@@ -2108,7 +2135,7 @@ $('#rBack').onclick = closeBook;
 $('#tocClose').onclick = () => $('#toc').classList.remove('on');
 $('#pgBtn').onclick = () => {
   const n = parseInt($('#pgIn').value, 10); if (!cur || !(n >= 1)) return;
-  if (cur.pdf) { $('#toc').classList.remove('on'); scrollToPage(clamp(n, 1, cur.sizes.length) - 1); }
+  if (cur.pdf) { $('#toc').classList.remove('on'); scrollToPage(clamp(n, 1, cur.sizes.length) - 1); updateUI(); }
   else if (cur.book && cur.book.locations.length()) { $('#toc').classList.remove('on'); goPage(clamp(n, 1, cur.book.locations.length()) - 1); }
 };
 $('#play').onclick = () => toggleAuto();
