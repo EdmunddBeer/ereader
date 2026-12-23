@@ -1,4 +1,4 @@
-const V = 'reader-v11';
+const V = 'reader-v12';
 const CDN = [
   'lib/jszip.min.js',
   'lib/epub.min.js',
@@ -7,7 +7,7 @@ const CDN = [
   'lib/manrope-latin.woff2',
   'lib/manrope-latin-ext.woff2'
 ];
-const SHELL = ['./', 'index.html', 'manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
+const SHELL = ['./', 'index.html', 'sync.js', 'manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
   // a failing lib file must not block installation
@@ -19,6 +19,7 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const r = e.request;
   if (r.method !== 'GET') return;
+  if (new URL(r.url).hostname === 'api.github.com') return;   // sync: always the live copy, never kept in the app cache
   const same = new URL(r.url).origin === location.origin;
   if (same) {
     // app files: network first (so updates arrive), cache fallback offline

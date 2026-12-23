@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' blob:; img-src 'self' data: blob:; font-src 'self' data: blob:; frame-src 'self' blob: data: about:; connect-src 'self' blob: data: https://api.dictionaryapi.dev; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' blob:; img-src 'self' data: blob:; font-src 'self' data: blob:; frame-src 'self' blob: data: about:; connect-src 'self' blob: data: https://api.dictionaryapi.dev https://api.github.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="theme-color" content="#101820">
 <title>Reader</title>
 <link rel="manifest" href="manifest.json">
@@ -218,6 +218,15 @@ h1{margin:0;font-size:32px;font-weight:800;letter-spacing:-.02em;line-height:1.2
 #sb.drag #sbTip{display:block}
 #backSpot{position:absolute;left:calc(var(--railw) + 16px);bottom:calc(var(--barh) + 16px);z-index:7;background:var(--acc);color:var(--onacc);border-radius:22px;padding:10px 16px;box-shadow:0 2px 10px rgba(0,0,0,.45)}
 #backSpot[hidden]{display:none}
+#syAsk{position:absolute;left:calc(var(--railw) + 16px);right:56px;top:16px;z-index:12;max-width:560px;background:var(--card);border-radius:14px;padding:12px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;box-shadow:0 4px 20px rgba(0,0,0,.4)}
+#syAsk[hidden]{display:none}
+#syAsk span{flex:1 1 200px}
+.bare #syAsk{left:16px}
+#syLine{background:none;color:var(--mut);font-size:14px;font-weight:500;text-align:left;padding:0;min-height:32px;display:block}
+#syLine[hidden]{display:none}
+#syLine.bad{color:#d9534f}
+.systeps{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:8px;font-size:15px;line-height:1.45}
+.mvbox label input{min-height:44px;padding:0 10px}
 .bare #backSpot{left:16px;bottom:calc(var(--num) + 12px)}
 /* bottom bar */
 #ctl{position:absolute;left:0;right:0;bottom:0;height:var(--barh);z-index:14;background:var(--bar);box-shadow:0 -1px 0 var(--line);padding:0 20px 0 28px;display:flex;gap:8px;align-items:center}
@@ -320,16 +329,18 @@ h1{margin:0;font-size:32px;font-weight:800;letter-spacing:-.02em;line-height:1.2
 </nav>
 <div id="more">
   <button id="bTheme">Theme</button>
+  <button id="bSync">Set up sync</button>
   <button id="bBak">Export: full backup with books</button>
   <button id="bExp">Export: progress only</button>
   <button id="bImp">Import a backup</button>
-  <small class="mut">build 2026-12-22 6A</small>
+  <small class="mut">build 2026-12-22 7A</small>
 </div>
 
 <!-- LIBRARY -->
 <section id="lib" class="screen on">
   <div id="libmain">
     <div class="lhead"><h1>Library</h1><button id="bAdd" class="pri">Add books</button></div>
+    <button id="syLine" hidden></button>
     <input id="lsearch" type="search" placeholder="Search library" aria-label="Search library">
     <div id="fbar"></div>
     <div id="kpi"></div>
@@ -352,6 +363,7 @@ h1{margin:0;font-size:32px;font-weight:800;letter-spacing:-.02em;line-height:1.2
   <div id="view"></div>
   <div id="pgNo"></div>
   <button id="backSpot" hidden>&#8617; Back to where you were</button>
+  <div id="syAsk" role="status" hidden><span id="syAskT"></span><button id="syGo" class="pri">Go there</button><button id="syStay">Stay here</button></div>
   <div id="sb"><div id="thumb"></div><div id="sbTip"></div></div>
   <nav id="rrail" class="rail" aria-label="Book menu">
     <button id="rBack"><svg><use href="#i-back"/></svg>Library</button>
@@ -412,6 +424,7 @@ h1{margin:0;font-size:32px;font-weight:800;letter-spacing:-.02em;line-height:1.2
 <div id="busy"><div id="busyMsg">Working…</div></div>
 <div id="err" role="alert"><span id="errMsg"></span><button id="errX">OK</button></div>
 
+<script src="sync.js"></script>
 <script>
 'use strict';
 /* JSZip + epub.js with CDN fallbacks (epub.js needs JSZip loaded first) */
@@ -475,12 +488,18 @@ const DB = (() => {
     });
   };
   return {
+    open,
+    // read and write in one go, so two savers can't undo each other; fn gives nothing = leave it
+    update: (s, k, fn) => tx(s, 'readwrite', o => { const g = o.get(k); g.onsuccess = () => { const v = fn(g.result); if (v !== undefined) s === 'kv' ? o.put(v, k) : o.put(v); }; return g; }),
     get: (s, k) => tx(s, 'readonly', o => o.get(k)),
     all: s => tx(s, 'readonly', o => o.getAll()),
     put: (s, v, k) => tx(s, 'readwrite', o => k === undefined ? o.put(v) : o.put(v, k)),
     del: (s, k) => tx(s, 'readwrite', o => o.delete(k))
   };
 })();
+
+/* change some fields of a book without touching the rest (sync may have moved it on since it was read). undefined = remove the field */
+const patchBook = (id, ch) => DB.update('books', id, b => { if (!b) return; for (const k in ch) if (ch[k] === undefined) delete b[k]; else b[k] = ch[k]; return b; });
 
 let S = { flow: 'scroll', theme: 'dark', wpm: 200, fontPct: 100, zoom: 1, lh: 1.6, mg: 5, br: 100, cd: 3, fontIdx: 3 };
 let SAMPLE = null;   // Claude "explain in context" (only exists inside the claude.ai artifact)
@@ -587,7 +606,7 @@ async function addFiles(files) {
       stage = 'save entry'; await DB.put('books', m);
     } catch (e) { console.error(e); showErr('Import failed at "' + stage + '" for ' + f.name + ': ' + ((e && (e.message || e.name)) || e)); }
   }
-  unbusy(); renderLib();
+  unbusy(); renderLib(); syncSoon();
 }
 
 /* ---------- PDF -> EPUB converter (text only) ---------- */
@@ -1492,8 +1511,8 @@ async function renderFolders(books) {
       if (!delArm) { delArm = true; renderLib(); setTimeout(() => { if (delArm) { delArm = false; renderLib(); } }, 3000); return; }
       const f = curFolder; delArm = false; curFolder = null;
       FOLDERS = FOLDERS.filter(x => x !== f); saveF();
-      for (const b of await DB.all('books')) if (b.folder === f) { b.folder = ''; await DB.put('books', b); }
-      renderLib();
+      for (const b of await DB.all('books')) if (b.folder === f) await patchBook(b.id, { folder: '' });
+      renderLib(); syncSoon();
     };
     bar.appendChild(d);
   }
@@ -1503,7 +1522,7 @@ function openMove(b) {
   const box = document.createElement('div'); box.className = 'mvbox';
   const h = document.createElement('b'); h.textContent = 'Move to folder'; box.appendChild(h);
   const close = () => m.classList.remove('on');
-  const put = async f => { b.folder = f; try { await DB.put('books', b); } catch (e) { showErr('Move failed: ' + ((e && e.message) || e)); } close(); renderLib(); };
+  const put = async f => { try { await patchBook(b.id, { folder: f }); } catch (e) { showErr('Move failed: ' + ((e && e.message) || e)); } close(); renderLib(); syncSoon(); };
   const opt = (label, val) => { const x = document.createElement('button'); x.textContent = label; if ((b.folder || '') === val) x.className = 'pri'; x.onclick = () => put(val); box.appendChild(x); };
   opt('No folder', ''); FOLDERS.forEach(f => opt('\u{1F4C1} ' + f, f));
   const row = document.createElement('div'); row.className = 'mvrow';
@@ -1516,16 +1535,17 @@ function openMove(b) {
   const ti = document.createElement('input'); ti.value = b.title; ti.maxLength = 200; ti.setAttribute('aria-label', 'Title');
   const au = document.createElement('input'); au.value = b.author || ''; au.placeholder = 'Author'; au.maxLength = 200; au.setAttribute('aria-label', 'Author');
   const sv = document.createElement('button'); sv.textContent = 'Save title / author';
-  sv.onclick = async () => { b.title = ti.value.trim() || b.title; b.author = au.value.trim(); try { await DB.put('books', b); } catch (e) { showErr('Save failed: ' + ((e && e.message) || e)); } close(); renderLib(); };
+  sv.onclick = async () => { try { await patchBook(b.id, { title: ti.value.trim() || b.title, author: au.value.trim() }); } catch (e) { showErr('Save failed: ' + ((e && e.message) || e)); } close(); renderLib(); syncSoon(); };
   box.append(ti, au, sv);
-  const del = document.createElement('button'); del.textContent = 'Delete this book'; del.style.marginTop = '8px';
+  oldList(b, box, () => { close(); renderLib(); });
+  const delT = syncOn() ? 'Delete from all devices' : 'Delete this book', del = document.createElement('button'); del.textContent = delT; del.style.marginTop = '8px';
   let armed = false;
   del.onclick = async () => {
     if (!armed) {   // first tap arms the button, second tap within 3 s deletes
       armed = true; del.textContent = 'Tap again to delete'; del.className = 'danger';
-      setTimeout(() => { armed = false; del.textContent = 'Delete this book'; del.className = ''; }, 3000); return;
+      setTimeout(() => { armed = false; del.textContent = delT; del.className = ''; }, 3000); return;
     }
-    try { if (finAt(b)) { GONE = GONE.filter(g => g.id !== b.id).concat({ id: b.id, title: b.title, t: finAt(b) }); await DB.put('kv', GONE, 'gone'); } await DB.del('books', b.id); await DB.del('files', b.id); } catch (err) { showErr('Delete failed: ' + ((err && err.message) || err)); }
+    try { if (finAt(b)) { GONE = GONE.filter(g => g.id !== b.id).concat({ id: b.id, title: b.title, t: finAt(b) }); await DB.put('kv', GONE, 'gone'); } await DB.del('books', b.id); await syncDeleted(b.id); await DB.del('files', b.id); } catch (err) { showErr('Delete failed: ' + ((err && err.message) || err)); }
     close(); renderLib();
   };
   box.appendChild(del);
@@ -1736,8 +1756,8 @@ function openGoal(kind, id) {
     else { const b = bk(), f = forecast(Object.assign({}, b, { due: v })); tip.textContent = !b.words ? 'This book has no word count, so only the date is kept.' : v ? fmtDur(f.left) + ' left, so ' + fmtDur(Math.ceil(f.need)) + ' a day' + (f.end ? '. At ' + fmtDur(f.day) + ' a day you finish on ' + dShort(f.end) : '') + '.' : fmtDur(f.left) + ' left' + (f.end ? '. At ' + fmtDur(f.day) + ' a day you finish on ' + dShort(f.end) : '') + '.'; }
   };
   const put = async v => {
-    try { if (kind === 'book') { const b = bk(); if (v) b.due = v; else delete b.due; await DB.put('books', b); } else { S[kind === 'day' ? 'gWords' : 'gYear'] = v || 0; await DB.put('kv', S, 'settings'); } } catch (e) { showErr('Could not save the goal: ' + ((e && e.message) || e)); }
-    close(); renderStats();
+    try { if (kind === 'book') { const b = bk(); if (v) b.due = v; else delete b.due; await patchBook(b.id, { due: v || undefined }); } else { S[kind === 'day' ? 'gWords' : 'gYear'] = v || 0; await DB.put('kv', S, 'settings'); } } catch (e) { showErr('Could not save the goal: ' + ((e && e.message) || e)); }
+    close(); renderStats(); syncSoon();
   };
   save.onclick = () => { const v = val(); if (v !== null) put(v); }; rem.onclick = () => put(null);
   inp.oninput = hint; inp.onkeydown = e => { if (e.key === 'Enter') save.onclick(); }; if (pick) pick.onchange = () => { load(); hint(); };
@@ -1774,7 +1794,8 @@ async function openBook(id) {
   busy('Opening…');
   try {
     await libsReady;
-    const meta = await DB.get('books', id), file = await DB.get('files', id);
+    await syncBeforeOpen();
+    const file = await DB.get('files', id), meta = settleHold(await DB.get('books', id));   // the book last: from here on this copy leads
     if (meta.pct >= 0.98 && !meta.done && meta.last) meta.done = meta.last;   // finished before finish dates were kept
     cur = { meta, pct: meta.pct || 0, n: 0, ready: false, restoring: true };   // restoring: ignore position events until the saved page is back on screen
     $('#txt').classList.remove('on'); show('reader'); $('#rtitle').textContent = meta.title; setBare(false); syncFlow();
@@ -1785,7 +1806,7 @@ async function openBook(id) {
     cur.ready = true; lastAct = Date.now();
     { const me = cur; setTimeout(() => { if (cur === me) me.restoring = false; }, 2000); }
     cur.tick = setInterval(tick, 2000);
-    acquireWake(); updateUI();
+    acquireWake(); updateUI(); askHold();
   } catch (e) { console.error(e); showErr('Could not open book: ' + ((e && (e.message || e.name)) || e)); cur = null; show('lib'); }
   unbusy();
 }
@@ -2337,22 +2358,23 @@ async function flush() {
   if (!pend.words && !pend.secs) return;
   const p = pend, id = cur && cur.meta.id; pend = { words: 0, secs: 0, pw: 0, ps: 0 };
   try {
-    const k = today(), r = (await DB.get('stats', k)) || { date: k, words: 0, secs: 0 };
+    const k = today(); await DB.update('stats', k, r => {
+    r = r || { date: k, words: 0, secs: 0 };
     r.words += p.words; r.secs += p.secs; r.pw = (r.pw || 0) + p.pw; r.ps = (r.ps || 0) + p.ps;
     if (id) { r.b = r.b || {}; const q = r.b[id] = r.b[id] || { w: 0, s: 0 }; q.w += p.words; q.s += p.secs; }   // the same, per book
-    await DB.put('stats', r);
+    return r; });
   } catch (e) { for (const k in p) pend[k] += p[k]; }
 }
 async function closeBook() {
   if (!cur || !cur.ready || cur.closing) return;
   cur.closing = true;
   toggleAuto(false); clearInterval(cur.tick); paceStop();
-  stampPage(); await flush(); await DB.put('books', cur.meta);
+  stampPage(); settleHold(cur.meta); await flush(); await DB.put('books', cur.meta);
   try { cur.book && cur.book.destroy(); } catch (e) {}
   try { cur.io && cur.io.disconnect(); cur.pdf && cur.pdf.destroy(); } catch (e) {}
   try { wakeLock && wakeLock.release(); } catch (e) {}
-  cur = null; $('#backSpot').hidden = true; $('#view').innerHTML = ''; $('#toc').classList.remove('on'); $('#sel').classList.remove('on'); $('#txt').classList.remove('on'); $('#meas').textContent = '';
-  show('lib'); renderLib();
+  cur = null; $('#backSpot').hidden = $('#syAsk').hidden = true; $('#view').innerHTML = ''; $('#toc').classList.remove('on'); $('#sel').classList.remove('on'); $('#txt').classList.remove('on'); $('#meas').textContent = '';
+  show('lib'); renderLib(); syncSoon(0);
 }
 async function acquireWake() { try { wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {} }
 document.addEventListener('visibilitychange', () => { if (document.hidden) { paceStop(); flush(); saveNow(); } else if (cur) acquireWake(); });
@@ -2480,6 +2502,7 @@ function openSel(info, h) {
   $('#sel').classList.add('on');
 }
 function drawHl(h) {
+  (cur.drawn = cur.drawn || new Map()).set(h.cfi, h);
   try { cur.rend.annotations.highlight(h.cfi, {}, () => openSel({ cfi: h.cfi, text: h.text, ctx: h.text }, h), 'hl', { fill: '#ffd54f', 'fill-opacity': '0.35' }); } catch (e) {}
 }
 function addHl(info) {
@@ -2488,12 +2511,13 @@ function addHl(info) {
 }
 function removeHl(h) {
   try { cur.rend.annotations.remove(h.cfi, 'highlight'); } catch (e) {}
-  cur.meta.hl = cur.meta.hl.filter(x => x !== h); saveNow();
+  if (cur.drawn) cur.drawn.delete(h.cfi);
+  cur.meta.hl = cur.meta.hl.filter(x => x !== h && !(h.id && x.id === h.id)); saveNow();
 }
 $('#selX').onclick = hideSel;
 $('#selHl').onclick = () => { if (SEL.h) removeHl(SEL.h); else addHl(SEL); hideSel(); };
 $('#selNote').onclick = () => { $('#noteBox').style.display = ''; $('#noteIn').focus(); };
-$('#noteSave').onclick = () => { const h = SEL.h || addHl(SEL); h.note = $('#noteIn').value.trim().slice(0, 500); saveNow(); hideSel(); toast('Note saved'); };
+$('#noteSave').onclick = () => { const h = (SEL.h && cur.meta.hl.find(x => x.id && x.id === SEL.h.id)) || SEL.h || addHl(SEL); h.note = $('#noteIn').value.trim().slice(0, 500); saveNow(); hideSel(); toast('Note saved'); };
 $('#selDef').onclick = async () => {
   const out = $('#selOut'); out.style.display = ''; out.textContent = 'Looking up…';
   const word = SEL.text.toLowerCase().replace(/^[^a-z]+|[^a-z]+$/g, '');
@@ -2754,10 +2778,12 @@ $('#bBak').onclick = async () => {
     offerSave(blob, 'reader-backup-' + today() + '.zip', books.length + ' book' + (books.length === 1 ? '' : 's'));
   } catch (err) { console.error(err); showErr('Backup failed: ' + ((err && err.message) || err) + (err && err.name === 'RangeError' ? ' (library too large for one backup on this device)' : '')); }
 };
-$('#bExp').onclick = async () => {
+async function progressJson() {
   const books = (await DB.all('books')).map(b => ({ id: b.id, title: b.title, author: b.author, pct: b.pct, cfi: b.cfi, frac: b.frac, pg: b.pg, pv: b.pv, last: b.last, folder: b.folder || '', done: b.done, due: b.due, marks: b.marks, hl: b.hl }));
-  const data = JSON.stringify({ v: 1, settings: S, folders: FOLDERS, gone: GONE, books, stats: await DB.all('stats') });
-  saveBlob(new Blob([data], { type: 'application/json' }), 'reader-progress-' + today() + '.json');
+  return JSON.stringify({ v: 1, settings: S, folders: FOLDERS, gone: GONE, books, stats: await DB.all('stats') });
+}
+$('#bExp').onclick = async () => {
+  saveBlob(new Blob([await progressJson()], { type: 'application/json' }), 'reader-progress-' + today() + '.json');
 };
 /* restore helpers: everything from a file is validated, never trusted */
 const rArr = x => Array.isArray(x) ? x.filter(i => i && typeof i === 'object' && !Array.isArray(i)) : [];
@@ -2765,11 +2791,13 @@ const rNum = (v, a, b) => typeof v === 'number' && isFinite(v) ? clamp(v, a, b) 
 const rStr = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
 const rNums = v => Array.isArray(v) ? v.map(x => typeof x === 'number' && isFinite(x) ? Math.max(0, x) : 0).slice(0, 200000) : undefined;
 function applyProgress(b, ib) {
+  delete b.hold; const was = Object.assign(SyncCore.pos(b), { last: b.last });
   const pct = rNum(ib.pct, 0, 1), frac = rNum(ib.frac, 0, 1), last = rNum(ib.last, 0, 8.64e15);
   if (pct !== undefined) b.pct = pct; if (frac !== undefined) b.frac = frac; if (last !== undefined) b.last = last;
   if (typeof ib.cfi === 'string' && ib.cfi.length < 2000) b.cfi = ib.cfi;
   const pg = rNum(ib.pg, 0, 1e7);
   if (pg !== undefined) { b.pg = Math.round(pg); b.pv = ib.pv === 2 ? 2 : undefined; } else if (pct !== undefined) delete b.pg;   // older files have no page: don't keep one that no longer matches
+  if (SyncCore.moved(was, SyncCore.pos(b))) b.old = SyncCore.keep(b.old, was, Date.now());   // the place it had before stays under "Earlier positions"
   if (typeof ib.folder === 'string' && ib.folder.length < 100) b.folder = ib.folder ? addFolder(ib.folder) : '';
   const done = rNum(ib.done, 0, 8.64e15); if (done) b.done = done;
   if (typeof ib.due === 'string' && /^2[01]\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(ib.due)) b.due = ib.due;
@@ -2833,8 +2861,8 @@ $('#impFile').onchange = async e => {
       const j = zip.file('reader-backup.json'); if (!j) throw new Error('this zip is not a Reader backup');
       d = JSON.parse(await j.async('string'));
     } else d = JSON.parse(await f.text());
-    const r = await restoreData(d, zip);
-    unbusy(); renderLib();
+    let r; SY.pause++; try { await SY.run; await SY.chain; r = await restoreData(d, zip); } finally { SY.pause--; }
+    unbusy(); renderLib(); syncSoon();
     showMsg('Restore finished: ' + r.added + ' book' + (r.added === 1 ? '' : 's') + ' added, ' + r.updated + ' updated' + (r.missing ? ', ' + r.missing + ' not in this file (add those books again, then restore once more)' : '') + '.');
   } catch (err) { console.error(err); showErr('Restore failed: ' + ((err && err.message) || err)); }
 };
@@ -2910,7 +2938,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if
   try { await DB.put('kv', 1, 'probe'); } catch (e) { showErr('Browser storage (IndexedDB) is unavailable here: ' + ((e && e.message) || e) + '. Books cannot be saved in this viewer.'); }
   try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
   try { if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {}
-  renderLib();
+  await renderLib(); syncStart();
 })();
 </script>
 </body>
